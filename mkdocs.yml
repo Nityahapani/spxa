@@ -73,6 +73,7 @@ nav:
       - Estimation & calibration: theory/calibration.md
       - Process discovery: theory/discovery.md
       - Property-based laws: theory/laws.md
+      - Exact derivatives: theory/exact_derivatives.md
   - Tutorials:
       - First composition: tutorials/01_first_composition.ipynb
       - Finance models: tutorials/02_finance_models.ipynb
@@ -80,6 +81,7 @@ nav:
   - API reference: api.md
   - Example gallery: gallery.md
   - Differentiable SDEs: diff.md
+  - Compiled kernels: compile.md
   - Portfolio & Risk: risk.md
   - Stochastic Calculus: calculus.md
   - Process registry: https://github.com/Nityahapani/spxa/blob/main/PROCESS_REGISTRY.md

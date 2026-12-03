@@ -1,6 +1,6 @@
 # spxa API Reference
 
-Complete reference for spxa v1.2.0. Every entry here was verified against
+Complete reference for spxa v1.4.0. Every entry here was verified against
 the running library. All signatures are exact.
 
 ---
@@ -85,6 +85,7 @@ the running library. All signatures are exact.
    - [BesselProcess](#besselprocess)
    - [OrnsteinUhlenbeck](#ornsteinuhlenbeck)
    - [OULevy](#oulevy)
+   - [CARMAProcess](#carmaprocess)
 5. [Zoo — multivariate](#zoo-multivariate)
    - [MultivariateLevyTriplet](#multivariatelevytriplet)
    - [MultivariateBrownianMotion](#multivariatebrownianmotion)
@@ -221,6 +222,17 @@ the running library. All signatures are exact.
    - [Statistical Expectations](#statistical-expectations)
    - [Library](#library)
    - [Suites, pytest & the Shell](#suites-pytest-the-shell)
+25. [Exact Derivatives (`spxa.graph.autodiff`)](#exact-derivatives-spxagraphautodiff)
+   - [Transforms & Jets](#transforms-jets)
+   - [Differentiable Processes](#differentiable-processes)
+   - [Fourier Prices](#fourier-prices)
+   - [Calibration Derivatives](#calibration-derivatives)
+   - [Monte Carlo Gradients](#monte-carlo-gradients)
+   - [Gradient Tape & Exactness](#gradient-tape-exactness)
+26. [Compiled Kernels (`spxa.compile`)](#compiled-kernels-spxacompile)
+   - [Compiling a Process](#compiling-a-process)
+   - [Evaluation, Sampling & Pricing](#evaluation-sampling-pricing)
+   - [Lower-level Interfaces](#lower-level-interfaces)
 
 ---
 
@@ -231,7 +243,7 @@ Everything in this section is importable directly from `spxa`.
 ```python
 import spxa
 
-spxa.__version__          # "1.2.0"
+spxa.__version__          # "1.4.0"
 
 # Core types
 spxa.Process
@@ -3183,6 +3195,51 @@ ou.autocovariance(h: float) -> float
 
 ---
 
+### CARMAProcess
+
+```python
+from spxa import CARMAProcess, CARMA          # CARMA is an alias
+from spxa.zoo.levy.gamma import GammaProcess
+
+CARMAProcess(ar, ma=(1.0,), driver=None, x0=None, substeps=16)
+m = CARMAProcess.from_roots([-0.5, -1 + 2j, -1 - 2j], [-2.0], driver=GammaProcess(a=2.0, b=4.0))
+```
+
+A Lévy-driven continuous-time ARMA process, $a(D)Y = b(D)DL$ (Brockwell 2001). It is defined by $dX_t = AX_t\,dt + e_p\,dL_t$ and $Y_t = b^\top X_t$, where $A$ is the companion matrix of $a(z) = z^p + a_1z^{p-1} + \dots + a_p$ and $b = (b_0, \dots, b_q, 0, \dots)$. CARMA(1, 0) is the Lévy-driven OU process.
+
+| Parameter | Constraint | Meaning |
+|---|---|---|
+| `ar` | zeros of $a$ in $\mathrm{Re}\,z < 0$ | $(a_1, \dots, a_p)$ |
+| `ma` | $q < p$, not all zero | $(b_0, \dots, b_q)$ of $b(z) = b_0 + \dots + b_qz^q$ |
+| `driver` | a Lévy `Process` | $L$; default standard Brownian motion |
+| `x0` | length $p$ or `None` | initial state; `None` starts from the stationary law |
+| `substeps` | ≥ 1 | driver increments per step for non-Brownian drivers |
+
+`from_roots(ar_roots, ma_roots=(), *, scale=1.0, driver=None, ...)` builds $a(z) = \prod(z-\lambda_i)$ and $b(z) = \text{scale}\prod(z-\mu_j)$.
+
+**Exact stationary quantities:**
+```python
+m.stationary_mean                 # κ1(L1) b0/a_p
+m.stationary_variance             # κ2(L1) b'Σb, with AΣ + ΣA' + e_p e_p' = 0
+m.autocovariance(h)               # κ2(L1) b' e^{A|h|} Σ b; also autocorrelation(h)
+m.sampled_autocovariance(dt, max_lag)
+m.spectral_density(omega)         # κ2/(2π) |b(iω)|²/|a(iω)|², integrates to γ(0)
+m.kernel(t)                       # g(t) = b' e^{At} e_p = Σ b(λ)/a'(λ) e^{λt}
+m.kernel_power_integral(n)        # ∫_0^∞ g^n (residues; quadrature for repeated zeros)
+m.stationary_cumulant(n)          # κn(L1) ∫ g^n; cumulants(order) returns these
+m.stationary_char_func(u)         # exp ∫_0^∞ ψ_L(u g(s)) ds  (needs an EXACT driver)
+m.state_matrix, m.output_vector, m.ar_roots, m.ma_roots
+m.stationary_state_mean, m.stationary_state_covariance
+```
+
+**Simulation:** exact for a Brownian driver: the state recursion uses $e^{A\Delta}$ and the exact Gaussian innovation. Other drivers use `substeps` driver increments per step, each entering through the kernel averaged over its sub-interval. This keeps the mean exact, with a covariance error of $O(\delta^2)$.
+
+**Exactness:** `MOMENT_PROPAGATION`; `triplet` raises `ExactnessError`.
+
+**References:** Brockwell (2001); Brockwell, Davis & Yang (2011).
+
+---
+
 ### MarkovModulatedPoissonProcess
 
 ```python
@@ -4783,6 +4840,14 @@ The `spxa.calibration` package provides institutional-grade cross-sectional impl
 - Resampling algorithms: `effective_sample_size`, `systematic_resample`, `stratified_resample`, `multinomial_resample`.
 - `BootstrapParticleFilter` (`ParticleFilter`, `SequentialMonteCarlo`): Sequential Monte Carlo SIR particle filtering for general non-Gaussian/non-linear latent state spaces.
 
+#### CARMA: Exact Kalman QMLE
+- `carma_kalman_filter(process, y, dt=None, *, times=None)` returns `KalmanInnovations(innovations, variances, log_likelihood, steady_from)` with `standardized`. It gives the exact Kalman innovations of a `CARMAProcess` on an even grid (`dt`) or at irregular `times`, starting from the stationary law. `carma_log_likelihood(...)` returns just the log-likelihood. With a Brownian driver this is the exact Gaussian likelihood; otherwise it is the Gaussian quasi-likelihood.
+- `fit_carma(y, p, q=0, dt=None, *, times=None, n_starts=4, rng=None, maxiter=500)` returns a `CARMAFit`.
+  - Its fields are `process` (a `CARMAProcess` with a Brownian driver carrying the fitted first two cumulants), `p`, `q`, `ar`, `ma` (with `b_q = 1`), `sigma`, `mean`, `log_likelihood`, `n_obs`, `converged` and `filter`.
+  - It also has `n_params`, `aic`, `bic`, `ar_roots`, `ma_roots`, `residuals` (standardised innovations) and `summary()`.
+  - $\sigma^2$ and the mean are profiled out. The zeros are searched over a Hurwitz factorisation, so every candidate is causal and minimum-phase.
+- `select_carma_order(y, dt=None, *, times=None, max_p=3, criterion="bic"|"aic", n_starts=3, rng=None)` fits every CARMA(p, q) with `q < p <= max_p` and returns them ranked.
+
 #### Specialized Domain Filters
 - `HestonVarianceFilter`: Log-variance state-space tracker recovering latent variance $v_t = \exp(x_t) > 0$ from realized asset returns.
 - `SchwartzTwoFactorFilter`: Convenience yield filter tracking unobserved commodity convenience yield $\delta_t$ and spot price $S_t$ from futures term structures.
@@ -5352,7 +5417,7 @@ This section covers interest-rate instruments on real calendar dates, priced on 
 ### Caps, Floors, Swaptions & SABR
 - `Caplet(coupon, strike, kind="cap"|"floor")` on one `IborCoupon`: `expiry(discount)`, `forward(projection)`, `weight(discount)` ($N\tau P(t_p)$) and `price(discount, projection, vol, model="black"|"normal"|"shifted_black", shift=0.0)`. `CapFloor(caplets, strike, kind="cap")` with `maturity`, `price(...)`, `caplet_prices(...)`, `annuity(discount)`, `atm_strike(discount, projection=None)`, `with_strike(strike, kind=None)` and `implied_flat_vol(price, discount, ...)`. `cap_floor(trade_date, tenor, strike, index=EURIBOR6M, notional=1.0, kind="cap", skip_first=True, forward_start=None, use_index_dates=True)` builds the strip.
 - `Swaption(swap, expiry, settlement="physical"|"cash")` with `strike`, `is_payer`, `notional`, `time_to_expiry(discount)`, `forward_rate(discount, projection=None)`, `frequency()`, `annuity(discount, projection=None)`, `price(discount, projection=None, vol=0.2, model="black"|"normal"|"shifted_black", shift=0.0)` and `implied_vol(price, ...)`. `swaption(trade_date, expiry, tenor, strike, index=EURIBOR6M, payer=True, notional=1.0, settlement="physical", fixed_tenor="1Y", ...)` builds one; `cash_annuity(S, n, m, notional=1.0)` is the par-yield annuity.
-- `SABR(alpha, beta, rho, nu, shift=0.0)` with `lognormal_vol(F, K, T, method="hagan"|"obloj")`, `normal_vol(F, K, T)` and `price(F, K, T, df=1.0, option="call", vol="lognormal"|"normal")`. Functional forms `sabr_lognormal_vol(F, K, T, alpha, beta, rho, nu, shift=0.0, method="hagan")`, `sabr_normal_vol(...)` and `z_over_chi(z, rho)`. `alpha_from_atm(atm_vol, F, T, beta, rho, nu, shift=0.0)`; `calibrate_sabr(F, strikes, vols, T, beta, shift=0.0, vol_type="lognormal", method="hagan", weights=None, atm_vol=None)` returns a `SABRFit(model, errors, rmse)`.
+- `SABR(alpha, beta, rho, nu, shift=0.0)` with `lognormal_vol(F, K, T, method="hagan"|"obloj")`, `normal_vol(F, K, T)` and `price(F, K, T, df=1.0, option="call", vol="lognormal"|"normal")`. Functional forms `sabr_lognormal_vol(F, K, T, alpha, beta, rho, nu, shift=0.0, method="hagan")`, `sabr_normal_vol(...)` and `z_over_chi(z, rho)`. `alpha_from_atm(atm_vol, F, T, beta, rho, nu, shift=0.0)`; `calibrate_sabr(F, strikes, vols, T, beta, shift=0.0, vol_type="lognormal", method="hagan", weights=None, atm_vol=None, jac="exact"|"2-point")` returns a `SABRFit(model, errors, rmse)`. The default Jacobian is exact: forward-mode jets through the vol formula, with the ATM-pinned $\alpha$ differentiated implicitly.
 - `ArbitrageFreeSABR(model, F, T, n=400, n_steps=100, n_sd=4.0)`: the Hagan et al. (2014) density PDE. `.solve()` returns a `SABRDensity` with `mass()`, `mean()`, `call(K)`, `put(K)`, `implied_vol(K, vol="lognormal")` and the absorbed masses `P_L`, `P_R`. `sabr_paths(model, F0, T, n_steps, n_paths, seed=0, bridge=True)` returns `SABRPaths` with `call(K)` and `put(K)` (absorption at $-$shift).
 - `strip_caplet_vols(caps, flat_vols, discount, projection=None, model="black", shift=0.0, bounds=(1e-6, 5.0))` bootstraps a piecewise-constant `CapletVolCurve(expiries, vols)`.
 - `SwaptionCube(expiries, tenors, models)` with `sabr(expiry, tenor)` (interpolated parameters), `vol(expiry, tenor, K, F, vol_type="lognormal")` and `SwaptionCube.calibrate(expiries, tenors, forwards, strikes, vols, beta, shift=0.0, vol_type="lognormal")`.
@@ -5366,7 +5431,8 @@ This section covers interest-rate instruments on real calendar dates, priced on 
   - `HullWhiteTree(model, horizon, n_steps)`: a trinomial tree fitted to the curve, with `node_rates(alpha, x)`.
   - `HullWhitePDE(model, n_space=201, n_time=200, n_sd=7.0)`: `solve(payoff, T, exercise=None, american=None, lcp="brennan_schwartz")`, `value(...)`, `zero_bond(T)`, `zcb_option(T, S, K, option="call", american=False)` and `swaption(swaption)`.
 - Calibration:
-  - `calibrate_hull_white(curve, instruments, targets, projection=None, a=0.03, mode="bootstrap"|"global", sigma_times=None, sigma_bounds=(1e-6, 0.2))` returns a `HullWhiteCalibration(model, prices, targets)` with `errors` and `max_relative_error`.
+  - `calibrate_hull_white(curve, instruments, targets, projection=None, a=0.03, mode="bootstrap"|"global", sigma_times=None, sigma_bounds=(1e-6, 0.2), jac="exact")` returns a `HullWhiteCalibration(model, prices, targets)` with `errors` and `max_relative_error`. In global mode `jac="exact"` gives the least-squares solver the exact Jacobian; `"2-point"` restores differences.
+  - `hull_white_price_and_gradient(model, inst, projection=None, method="jamshidian"|"integral")` returns the price of a swaption, cap/floor or caplet and its exact gradient in `(sigma_0, ..., sigma_{n-1}, a)`. Jamshidian swaptions and caplets are differentiated in closed form; integral swaptions are differentiated under the integral by Gauss–Legendre quadrature, accurate to rounding.
   - `market_prices(instruments, vols, discount, projection=None, model="black", shift=0.0)` and `model_price(model, inst, projection=None)` price the inputs.
   - `model_implied_vols(model, instruments, projection=None, quote="black", shift=0.0)` inverts model prices back to vols.
 - `G2PP(curve, a, sigma, b, eta, rho)`: `V(t, T)`, `covariance(t)`, `forward_mean(t, T)`, `phi(t)`, `discount_bond(t, T, x, y)`, `bond_option_vol(T, S)`, `option_on_cashflows(T, times, amounts, const=0.0, n_quad=None)` and swaptions by one-dimensional quadrature. `g2pp_paths(model, times, n_paths, seed=0, antithetic=True)` returns `G2PPPaths` with `zero_bond` and `price`. `calibrate_g2pp(curve, instruments, targets, projection=None, initial=(0.5, 0.01, 0.05, 0.008, -0.5), n_quad=24)` returns a `G2PPCalibration`. `HullWhite2F(a_bar, sigma1, b_bar, sigma2, rho_bar)` converts with `to_g2pp(curve)` and `from_g2pp(model)`.
@@ -5440,14 +5506,14 @@ This section covers arbitrage-free implied-volatility slices and surfaces in log
 - `SVINatural(delta, mu, rho, omega, zeta)` with `to_raw()`; `SVIJumpWings(v, psi, p, c, v_min, t)` with `to_raw()`, `butterfly_free_projection()`, `satisfies_ssvi_bounds()` and `to_ssvi_natural()`.
 
 ### SSVI & eSSVI
-- `SSVI(rho, phi, theta)` with `total_variance(k, T)`, `total_variance_theta(k, theta)`, `implied_vol`, `slice(T)` (raw SVI), `butterfly_conditions(thetas)`, `calendar_conditions(thetas)` and `is_arbitrage_free(thetas)`. Curvatures `HestonLikePhi(lam)` and `PowerLawPhi(eta, gamma)`; `ATMVarianceCurve(times, thetas)`.
+- `SSVI(rho, phi, theta)` with `total_variance(k, T)`, `total_variance_theta(k, theta)`, `implied_vol`, `slice(T)` (raw SVI), `butterfly_conditions(thetas)`, `calendar_conditions(thetas)` and `is_arbitrage_free(thetas)`. Curvatures `HestonLikePhi(lam)` and `PowerLawPhi(eta, gamma)`, each with `theta_phi_derivative(theta)` and `parameter_gradient(theta)` (shape `theta.shape + (n_params,)`); `ATMVarianceCurve(times, thetas)`.
 - `ESSVISlice(theta, psi, rho)` with `phi`, `total_variance`, `to_raw()` and `butterfly_free()`; `essvi_calendar_free(first, second, tol=0.0)`; `ESSVI(times, slices, long_theta_slope=None)` with `params(T)`, `slice(T)`, `total_variance(k, T)`, `implied_vol`, `violations()` and `is_arbitrage_free()`; `anchored_theta(rho, psi, k_star, theta_star)`.
 
 ### Calibration
 - `calibrate_svi(k, w, weights=None, max_slope=2.0, sigma_bounds=(1e-4, 5.0), m_bounds=None, n_starts=4)` (quasi-explicit) and `svi_inner_fit(k, w, m, sigma, weights=None, max_slope=2.0)` return an `SVIFit(params, rmse, sse, nfev, success)` or a `(slice, sse)` pair.
-- `calibrate_svi_butterfly_free(k, w, weights=None, max_slope=2.0, grid=None, initial=None, min_g=1e-8, lower=None, min_gap=0.0)`: Durrleman's condition (and, with `lower`, no calendar arbitrage against the previous slice) imposed with cutting planes.
-- `calibrate_svi_surface(expiries, ks, ws, weights=None, max_slope=2.0, min_g=1e-8, min_gap=0.0, grid=None)` returns an `SVISurfaceFit(expiries, slices, fits)` with `rmse` and `success`.
-- `calibrate_ssvi(expiries, ks, ws, phi="power_law"|"heston", no_arbitrage=True)` returns an `SSVIFit(surface, thetas, rmse, success)`; `isotonic_increasing(y, weights=None)` is the pool-adjacent-violators fit used for $\theta_t$.
+- `calibrate_svi_butterfly_free(k, w, weights=None, max_slope=2.0, grid=None, initial=None, min_g=1e-8, lower=None, min_gap=0.0, jac="exact")`: Durrleman's condition (and, with `lower`, no calendar arbitrage against the previous slice) imposed with cutting planes. `jac="exact"` gives SLSQP closed-form gradients of the objective and every constraint, including $g$ on the grid; `"2-point"` restores SciPy's differences.
+- `calibrate_svi_surface(expiries, ks, ws, weights=None, max_slope=2.0, min_g=1e-8, min_gap=0.0, grid=None, jac="exact")` returns an `SVISurfaceFit(expiries, slices, fits)` with `rmse` and `success`.
+- `calibrate_ssvi(expiries, ks, ws, phi="power_law"|"heston", no_arbitrage=True, jac="exact")` returns an `SSVIFit(surface, thetas, rmse, success)`; `isotonic_increasing(y, weights=None)` is the pool-adjacent-violators fit used for $\theta_t$.
 - `calibrate_essvi(expiries, ks, ws, n_rho=41, margin=1e-9)` returns an `ESSVI`.
 
 ### Diagnostics, Interpolation & Distributions
@@ -5571,7 +5637,7 @@ Inverse stochastic algebra: given returns, summary statistics or option prices, 
 
 ### Fitting One Structure
 - `BinnedData.from_sample(sample, dt)`: bins and a Gaussian smoothing kernel fixed once per data set. It provides `probabilities(model)`, `pointwise_loglik(model)`, `kernel_matrix()` and `gof_statistic(probabilities, n_params)`.
-- `fit_structure(structure, summary, method="likelihood"|"cumulants", *, location=True, n_starts=4, rng=None, binned=None, maxiter=400, initial=None)` returns a `FitResult`. `with_location(structure)` appends the drift leaf.
+- `fit_structure(structure, summary, method="likelihood"|"cumulants", *, location=True, n_starts=4, rng=None, binned=None, maxiter=400, initial=None, gradient="exact"|"2-point")` returns a `FitResult`; L-BFGS-B uses the exact gradient by default. `with_location(structure)` appends the drift leaf.
 - `FitResult` has:
   - the fitted model, `loglik`, `aic`, `bic` and `n_params`;
   - `g_statistic`, `g_pvalue`, `ks_distance` (the CDF gap) and `converged`;
@@ -5588,6 +5654,42 @@ Inverse stochastic algebra: given returns, summary statistics or option prices, 
   - `uncertainty(which=0)` and `compare(first=0, second=1, correction="bic")`.
 - `screen_degenerate(ranked, exclude, score=None, criterion="bic")` lives in `spxa.discovery.report`.
 
+### Evidence
+- `GaussianPrior(mean, sd)`: independent normals on the free coordinates, with `log_density(x)`, `grad(x)`, `hess()` and `sample(size, rng)`. `default_prior(structure, std, scale=2.0)` is centred at the starting member; `REAL_COORDINATES` lists the untransformed coordinates, which are scaled by `std`.
+- `laplace_evidence(fit, binned, *, prior=None, x0=None, gtol=1e-8, maxiter=200)` returns an `Evidence` with `log_evidence`, `mode`, `model`, `log_likelihood`, `log_prior`, `hessian`, `covariance`, `log_det_hessian`, `log_occam_factor`, `bic_equivalent`, `converged`, `mode_gap` and `draws(n, rng)`. `fit` is a `FitResult` or a structure with `x0`. It raises `ValueError` when the posterior Hessian at the mode is not positive definite. `mode_gap` $= \tfrac12 g^\top H^{-1} g$ is the error the reported mode adds to the log evidence. `converged` means `mode_gap <= MODE_GAP_TOLERANCE` ($10^{-6}$ nats) or the gradient met `gtol`.
+- `importance_evidence(evidence, binned, *, n_draws=2000, df=5.0, inflate=1.2, rng=None)` returns an `ImportanceEvidence(log_evidence, standard_error, ess, n_draws, laplace)` with `laplace_error`.
+
+### Structure Posterior & Model Averaging
+- `structure_posterior(candidates, binned=None, *, prior=None, model_prior=None, top=None, evidence="laplace"|"importance"|"smc", n_draws=2000, rng=None)`.
+  - `candidates` is a likelihood-mode `DiscoveryReport` (also available as `report.posterior(**kwargs)`) or a list of likelihood `FitResult`s on `binned`.
+  - `prior` is a `GaussianPrior`, a callable `structure -> GaussianPrior`, or `None` for `default_prior`.
+  - `model_prior` is `None` (uniform), a mapping from structure key to weight, or a callable `structure -> weight`.
+  - `evidence="importance"` refines every Laplace value by importance sampling with `n_draws` draws. `evidence="smc"` uses `smc_evidence` with 4 runs of `n_draws // 4` particles.
+- `StructurePosterior` holds:
+  - the fields `evidences`, `probabilities`, `log_evidences`, `standard_errors`, `probability_se` (delta method), `log_model_prior`, `bic`, `skipped`, `method`, `refined` (the Monte Carlo estimates) and `dt`;
+  - the lookups `best`, `keys`, `probability(structure)`, `bic_weights()`, `bayes_factor(i, j)`, `credible_set(level=0.95)`, `cumulants(order, t)` and `table(top, digits)`;
+  - `predictive(t=None, *, n_draws=0, rng=None, n_terms=1024, min_probability=1e-6)`, which returns a `MixtureDistribution`;
+  - `option_prices(spot, strikes, maturity, rate=0.0, dividend=0.0, call=True, *, n_draws=0, rng=None, n_terms=1024)`, which returns `PosteriorPrices(mean, sd, by_structure, probabilities, discarded)`.
+- `smc_evidence(evidence, binned, *, n_particles=400, n_runs=4, n_moves=3, cess=0.95, df=5.0, inflate=1.2, max_steps=500, rng=None)` (in `spxa.discovery.smc`) returns an `SMCEvidence`.
+  - It holds `log_evidence`, `standard_error` (from the spread over runs), `runs`, `laplace`, `laplace_error`, `run_log_evidences`, `n_temperatures` and `n_evaluations`.
+  - It also has `weighted_particles()` and `draws(n, rng)`, which give posterior draws.
+  - The engine is `tempered_smc(log_target, loc, shape, *, df, n_particles, n_moves, cess, max_steps, rng)`, which returns an `SMCRun`.
+- `MixtureDistribution(weights, components, cumulants)` is a mixture of `COSDistribution`s. It has `pdf`, `cdf`, `quantile`, `support`, and the exact `mean` and `variance`.
+
+### Monitoring
+- `PageCUSUM(null, alternative, binned, *, threshold=None, arl0=None)`: Page's CUSUM of smoothed binned log-likelihood ratios (in `spxa.discovery.monitor`). Give exactly one of `threshold` ($h$) and `arl0` ($h = \log$ `arl0`).
+  - Guarantees: `guaranteed_arl0` $= e^h$, a lower bound on the in-control average run length; `false_alarm_bound(n)` $= \min(1, n e^{-h})$.
+  - Drifts and delay: `kl_alternative` (the post-change drift), `kl_null` and `expected_delay` $= h/\mathrm{KL}$.
+  - Running: `run(x)` returns a `MonitorResult(statistic, increments, alarms, threshold)` with `first_alarm`. `update(x)` processes one observation and returns an `Alarm` or `None`; `reset()` restarts. `increments(x)` gives $\lambda(x)$.
+  - `Alarm(time, change_point, statistic)` has `delay`. Times are 0-based indices from the start of monitoring, and the statistic restarts at zero after each alarm.
+- `ShiryaevRoberts(null, alternatives, binned, *, weights=None, threshold=None, arl0=None)`: the mixture Shiryaev–Roberts detector, with $R^{(j)}_t = (1+R^{(j)}_{t-1})e^{\lambda_j(x_t)}$ and an alarm at $\sum_j w_j R^{(j)}_t \ge e^h$. Weights default to uniform.
+  - Its in-control ARL is at least $e^h$ for any number of alternatives, and the guarantee is nearly tight. It has `guaranteed_arl0`, `false_alarm_bound(n)`, `run`, `update`, `reset` and `increments` (shape `x.shape + (J,)`).
+  - `statistic` is $\log R_t$. An `Alarm` names the `alternative` contributing most, and its `change_point` is that alternative's CUSUM estimate.
+- `local_alternatives(null, binned, *, kl=0.02, step=1e-5)` returns alternatives at $\pm$ each eigenvector of the binned Fisher information in the free coordinates, each at binned divergence exactly `kl` from the null. Uninformative directions and unreachable targets are skipped.
+- `average_run_length(detector, law=None, *, n_states=None, n_grid=20001)` gives the ARL of a `PageCUSUM` when increments follow `law` (default: the null), by the Brook–Evans Markov chain. The default uses `max(400, 150 h)` states.
+- `DiscoveryReport.monitor(alternative=None, *, which=0, kl=0.02, arl0=10000)` returns a `PageCUSUM` against `alternative`, or a `ShiryaevRoberts` mixture over `local_alternatives` when none is given. Candidate `which` is the null.
+- `BinnedData.kernel_weights(x)` gives the kernel weights of new observations on fitted bins; `kernel_matrix()` is its value on the stored sample.
+
 ### Inference: Standard Errors, Vuong & Bootstrap
 - `parameter_uncertainty(result, summary, binned=None)` returns a `ParameterUncertainty(names, estimates, covariance, method)` with `standard_errors`, `confidence_intervals(level)` and `table()`. Likelihood fits use the sandwich method and cumulant fits use GMM.
 - `vuong_test(first, second, binned, correction="none"|"aic"|"bic", level=0.05)` returns a `VuongResult(z, p_value, preferred, log_likelihood_ratio)`.
@@ -5597,7 +5699,7 @@ Inverse stochastic algebra: given returns, summary statistics or option prices, 
 - `martingale_correction(model)` returns $\omega = -K_X(1)$. It raises when $E[e^{X_1}] = \infty$.
 - `cos_prices(model, spot, strikes, maturity, rate=0.0, dividend=0.0, call=True, n_terms=1024, width=12.0)`: European prices under $S_T = S_0 e^{(r-q+\omega)T + X_T}$.
 - `OptionQuotes.from_arrays(spot, strikes, maturities, prices, call=True, rate=0.0, dividend=0.0)` provides `forwards`, `discounts`, `implied_vols(prices=None)` and `maturity_groups()`. `model_prices(model, quotes)` prices every quote.
-- `fit_options(structure, quotes, *, n_starts=3, rng=None, initial=None, n_terms=1024, maxiter=300)`: vega-weighted least squares. Its `extras` hold `iv_rmse`, `iv_max_error`, `price_rel_rmse` and `iv_rmse@T`.
+- `fit_options(structure, quotes, *, n_starts=3, rng=None, initial=None, n_terms=1024, maxiter=300, jac="exact"|"2-point")`: vega-weighted least squares, with the exact residual Jacobian by default. Its `extras` hold `iv_rmse`, `iv_max_error`, `price_rel_rmse` and `iv_rmse@T`.
 - `discover_from_options(quotes, *, grammar=None, criterion="bic", search="beam", beam_width=3, max_terms=None, n_starts=2, seed=0, n_terms=1024, exclude_degenerate=False)`. It warns when the pricing errors depend on maturity.
 
 ### Command Line
@@ -5636,10 +5738,90 @@ Property-based testing for stochastic algebra: declare laws about processes, and
 Frequencies combine by Bonferroni. `expect_not_rejected(p, level=LEVEL, what="")` fails the law below `LEVEL = 1e-6`.
 
 ### Library
-`spxa.laws.library` holds 46 laws in seven tuples: `AXIOMS` (5), `ALGEBRA` (10), `SUBORDINATION` (7), `TRIPLET` (6), `CUMULANTS` (2), `PROPERTIES` (9) and `SIMULATION` (7). Every law carries tags, such as `"cf"`, `"moments"`, `"martingale"` or `"simulation"`.
+`spxa.laws.library` holds 53 laws in eight tuples: `AXIOMS` (5), `ALGEBRA` (10), `SUBORDINATION` (7), `TRIPLET` (6), `CUMULANTS` (2), `PROPERTIES` (9), `SIMULATION` (7) and `GRADIENTS` (7). Every law carries tags, such as `"cf"`, `"moments"`, `"martingale"` or `"simulation"`.
 
 ### Suites, pytest & the Shell
 - `Suite(name, *laws)`: laws and nested iterables of laws, with unique names. It has `select(*, names=None, tags=None, exclude_tags=())`, `tags`, and `check(n_examples=100, seed=0, *, progress=None, fail_fast=False, **check_kw)`, which returns a `SuiteReport`. `default_suite()` holds every library law.
 - `SuiteReport` has `ok`, `counts`, `failures`, `report[name]`, `summary()`, `str(report)`, `to_markdown()`, `to_dict()` and `raise_if_failed()` (which raises `SuiteFailure`).
 - `law_tests(*laws, n_examples=100, seed=0, **check_kw)` returns a pytest test function with one case per law. `assert_holds(law, n_examples=100, seed=0)` checks one law inside a test. Both honour `SPXA_LAW_EXAMPLES` and `SPXA_LAW_SEED` (`spxa.laws.testing.resolve_settings`).
 - `spxa-laws [--examples N] [--seed S] [--names a,b] [--tags t,u] [--exclude-tags v] [--format text|markdown|json] [-o FILE] [--fail-fast] [--no-shrink] [--quiet] [--list]`, also available as `python -m spxa.laws`. It exits with 0 when every law is verified, 1 otherwise and 2 on bad arguments.
+
+---
+
+## Exact Derivatives (`spxa.graph.autodiff`)
+
+Derivatives labelled `EXACT` (jets or authored adjoints), `NUMERICAL` (a reported difference) or `STOCHASTIC` (Monte Carlo, with standard errors). Theory: `docs/theory/exact_derivatives.md`.
+
+### Transforms & Jets
+- `spxa.grad(f)`, `spxa.value_and_grad(f)`, `spxa.jacobian(f)` and `spxa.hessian(f)` (from `spxa.graph.autodiff.api`) return functions of `x`. The argument can be a scalar or an array of any shape. `grad` and `hessian` need a real scalar output. `jacobian` has shape `f.shape + x.shape`.
+- `spxa.graph.autodiff.jet`:
+  - `Jet(value, grad, hess=None)`, `variables(values, order=1)`, `variable_vector(values, order=1)`;
+  - `value_of`, `grad_of`, `hess_of`, `is_jet`, `stack`, `jet_jacobian(fun, x)` and `jet_hessian(fun, x)`.
+  - Jets work through NumPy ufuncs, array functions (including `np.where`, `np.sum`, `np.prod`, `np.maximum`) and SciPy special functions.
+  - `JetError` is raised wherever derivatives would be lost.
+- `spxa.graph.autodiff.taylor`: `TSeries` and `taylor_variable(z0, order)`, truncated Taylor arithmetic whose coefficients may be jets.
+
+### Differentiable Processes
+- `DiffProcess(process, free=None)` (also `spxa.DiffProcess`) parses a zoo expression built with `+`, scaling and `@`. Parameter names look like `"VarianceGamma.sigma"`. `free` selects names or `Param`s. It has:
+  - `names`, `values`, `all_names`, `analytic`, `exactness`, `with_values(theta)` and `to_process(theta=None)`;
+  - `char_exponent(u, theta=None)`, `log_char`, `char_func` and `log_mgf`. `theta` may be a jet;
+  - `char_exponent_and_grad(u, theta=None)` and `char_exponent_hessian(u, theta=None)`;
+  - `cumulants(order, theta=None)` and `cumulants_and_jacobian(order, theta=None)`;
+  - `__story__()`.
+- `spxa.graph.autodiff.families.RULES`: the differentiable family rules. `register_rule(FamilyRule(...))` adds one. `check_against_zoo(dp, u)` in `spxa.graph.autodiff.process` compares with the wrapped process.
+
+### Fourier Prices
+- `spxa.graph.autodiff.fourier` prices under $S_T = S_0e^{(r-q)T + \omega T + X_T}$ with $\omega = -\psi(-i)$:
+  - `cos_price(dp, spot, strikes, maturity, rate=0.0, dividend=0.0, call=True, n_terms=1024, width=12.0, theta=None, track_interval=True)`;
+  - `carr_madan_price(..., alpha=1.5, u_max=400.0, panel=1.0, order=16, theta=None)`;
+  - `lewis_price(..., u_max=400.0, panel=1.0, order=16, theta=None)`.
+- `cos_price_surface(dp, spot, strikes, maturities, rate=0.0, dividend=0.0, call=True, n_terms=1024, width=12.0, theta=None, track_interval=True)` prices quotes at several maturities, one price per quote. It equals `cos_price` per maturity to rounding. The cumulants and $\omega$ of $X_1$ are computed once and scaled by $T$.
+- `price_and_gradient(dp, spot, strikes, maturity, method="cos"|"carr_madan"|"lewis", hessian=False, theta=None, **kw)` returns a `PricingResult(prices, jacobian, names, method, hessian, exactness, notes)` with `__story__()`.
+- `fourier_price_node(dp, params, spot, strikes, maturity, method="cos", name=None, **kw)` is a graph node with an exact VJP.
+
+### Calibration Derivatives
+- `spxa.graph.autodiff.discovery`:
+  - `FreeModel(structure, x)` provides `log_mgf`, `char_exponent` and `cumulants(order, theta)` in free coordinates;
+  - `options_residual_jacobian(structure, quotes, x, vega, n_terms=1024)`;
+  - `likelihood_value_and_grad(structure, binned, x, floor=1e-300)`;
+  - `cumulant_value_and_grad(structure, target, x, dt, weights=None, drift_at=None)`.
+- The options `fit_structure(gradient=)`, `fit_options(jac=)`, `calibrate_sabr(jac=)`, `calibrate_svi_butterfly_free(jac=)`, `calibrate_svi_surface(jac=)`, `calibrate_ssvi(jac=)` and `calibrate_hull_white(jac=)` are documented in their sections, as is `hull_white_price_and_gradient(...)`. `LeastSquaresOptimizer.minimize(residual_fn, x0, bounds=None, jac=None)` accepts a residual Jacobian.
+
+### Monte Carlo Gradients
+- `spxa.graph.autodiff.montecarlo`:
+  - payoffs: `call(K)`, `put(K)`, `digital_call(K)`, or `Payoff(fn, lipschitz, label)`;
+  - `pathwise_gradient(dp, payoff, spot, maturity, rate=0.0, dividend=0.0, n_paths=100_000, rng=None, theta=None)`, for Lipschitz payoffs;
+  - `likelihood_ratio_gradient(...)`, for single families with closed densities;
+  - `malliavin_greeks(dp, payoff, spot, maturity, ...)`, which returns delta and vega.
+- Each returns an `MCGradient(value, value_se, grad, grad_se, names, method, n_paths)` with `z_scores(reference)` and `__story__()`.
+- `gamma_shape_derivative(a, g)` and `inverse_gaussian_reparam(mean, shape, x)` are the implicit reparameterisations.
+
+### Gradient Tape & Exactness
+- `GradientTape(graph).gradient(target, sources=None, feed_dict=None, grad_output=None, *, strict=None)` returns a `GradientResult`. This is a `dict` with `exactness`, `source_exactness` and `notes`. `strict=True` raises `InexactGradientError`.
+- `GradientTape.jacobian(...)`; the functions `jvp(...)` and `forward_hessian(...)` in `spxa.graph.autodiff.tape`; `graph_hessian` and `compute_graph_hessian` in `spxa.graph.autodiff.hessian`.
+- `GradientExactness` has the levels `EXACT`, `NUMERICAL` and `STOCHASTIC`; `worst(levels)` combines them.
+
+## Compiled Kernels (`spxa.compile`)
+
+Generated NumPy, Numba or JAX kernels for a Lévy process expression: the exponent, exact parameter derivatives, cumulants, a fused exact sampler, and COS prices with the exact Jacobian. Guide: `docs/compile.md`.
+
+### Compiling a Process
+- `process.compile(backend="numpy"|"numba"|"jax", free=None, fixed=None, parallel=False, allow_opaque=True)` and `spxa.compile.compile_process(process, ...)` return a `CompiledProcess`. `free` selects parameter names (`"<Family>.<param>"`, as in `DiffProcess`) or indices; the other parameters are folded in.
+- `spxa.compile.supported_families()` lists the zoo families with lowering rules.
+- `CompileError` is raised for unsupported expressions. `BackendUnavailable` means the backend package is missing; `BackendUnsupported` means the backend cannot generate an operation (JAX: the `kve` of generalised hyperbolic, opaque calls).
+
+### Evaluation, Sampling & Pricing
+`CompiledProcess` has:
+- `names`, `all_names`, `values`, `n_params`, `analytic`, `full_theta(theta)`, `with_values(theta)`, `to_process(theta=None)` and `story(theta=None)`;
+- `char_exponent(u, theta=None)`, `char_exponent_and_grad`, `char_exponent_hessian`, `log_char(u, t)`, `char_func(u, t)` and `log_mgf(z)`. `theta` is one vector or a `(B, n_free)` batch; outputs have shape `u.shape` or `(B,) + u.shape`, with a trailing parameter axis for gradients;
+- `cumulants(order=4, theta=None)` and `cumulants_and_jacobian(order=4, theta=None)`, exact;
+- `simulate(n_steps, n_paths=1, T=1.0, rng=None, theta=None)`, `sample_at(times, rng=None, theta=None)`, `paths(times, n_paths=1, rng=None, theta=None)` and `sampler_exact(theta=None)`;
+- `cos_price(spot, strikes, maturities, rate=0.0, dividend=0.0, call=True, n_terms=1024, width=12.0, theta=None, grad=False)`. Prices have shape `(M,)` or `(B, M)`; with `grad=True` the exact Jacobian `(..., M, n_free)` is returned as well, including the truncation interval;
+- `export(path=None, grad=True)`, the source of a standalone NumPy module (`NAMES`, `THETA0`, `psi`, `char_func`, `psi_and_grad`), and `source(what="psi", theta=None)`, the generated kernel source.
+
+### Lower-level Interfaces
+- `spxa.compile.ir`: the expression DAG (`Expr`, `param`, `const`, `U`, `postorder`, `substitute`); `spxa.compile.diff.derivative(roots, w)`.
+- `spxa.compile.evaluate`: `evaluate(roots, u, params)`; `taylor`, `taylor_many`, `cumulants_from_ir` and `cumulants_from_ir_many` (Taylor mode).
+- `spxa.compile.lower.lower(process)` returns a `Lowered(psi, names, values, tree, params, opaque)`. `spxa.compile.kernel.ExponentKernel(lowered, backend, free, fixed, parallel)` is the compiled exponent behind `CompiledProcess.kernel`.
+- `spxa.compile.codegen.generate(outputs, n_params, backend, name, parallel)` returns a `Program`, callable as `program(u, *params)` and holding its `source`.
+- `spxa.compile.pricing.cos_price(cp, ...)`, `spxa.compile.sampler.Sampler` and `spxa.compile.export.export_source(cp, grad=True)`.

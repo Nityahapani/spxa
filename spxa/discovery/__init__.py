@@ -27,8 +27,23 @@ Inference
     :func:`parameter_uncertainty` (sandwich or GMM standard errors) and
     :func:`vuong_test` for non-nested structures, :func:`bootstrap` for
     selection frequencies and parameter intervals.
+Evidence
+    :func:`laplace_evidence` (with the exact likelihood Hessian) and
+    :func:`importance_evidence` compute the log evidence log p(D | M) under a
+    :class:`GaussianPrior` on the free coordinates (:func:`default_prior`).
+    :func:`smc_evidence` is a sequential Monte Carlo check for posteriors far
+    from Gaussian. :func:`structure_posterior` turns them into posterior probabilities of the
+    candidates (:class:`StructurePosterior`), with model-averaged predictive
+    laws (:class:`MixtureDistribution`) and option prices (:class:`PosteriorPrices`).
 Search
     :class:`Grammar`, :func:`discover` and the :class:`DiscoveryReport`.
+Monitoring
+    :class:`PageCUSUM` watches new increments for a change from a fitted law
+    to a specified alternative, with a guaranteed in-control average run
+    length (:class:`MonitorResult`, :class:`Alarm`). :class:`ShiryaevRoberts`
+    covers several alternatives at once, such as :func:`local_alternatives` in
+    every direction, and :func:`average_run_length` computes run lengths exactly.
+    ``report.monitor()`` builds either detector from a discovered model.
 Option prices
     :func:`cos_prices` prices European options with a fitted model as the
     risk-neutral driver (made a martingale by :func:`martingale_correction`).
@@ -37,7 +52,30 @@ Option prices
 """
 
 from spxa.discovery.bootstrap import BootstrapResult, bootstrap
+from spxa.discovery.bayes import (
+    Evidence,
+    GaussianPrior,
+    ImportanceEvidence,
+    default_prior,
+    importance_evidence,
+    laplace_evidence,
+)
 from spxa.discovery.density import COSDistribution, model_distribution
+from spxa.discovery.monitor import (
+    Alarm,
+    MonitorResult,
+    PageCUSUM,
+    ShiryaevRoberts,
+    average_run_length,
+    local_alternatives,
+)
+from spxa.discovery.smc import SMCEvidence, smc_evidence
+from spxa.discovery.posterior import (
+    MixtureDistribution,
+    PosteriorPrices,
+    StructurePosterior,
+    structure_posterior,
+)
 from spxa.discovery.empirical import (
     EmpiricalSummary,
     acf,
@@ -138,6 +176,26 @@ __all__ = [
     "vuong_test",
     "BootstrapResult",
     "bootstrap",
+    # evidence
+    "GaussianPrior",
+    "default_prior",
+    "Evidence",
+    "laplace_evidence",
+    "ImportanceEvidence",
+    "importance_evidence",
+    "SMCEvidence",
+    "smc_evidence",
+    "StructurePosterior",
+    "structure_posterior",
+    "MixtureDistribution",
+    "PosteriorPrices",
+    # monitoring
+    "PageCUSUM",
+    "ShiryaevRoberts",
+    "local_alternatives",
+    "average_run_length",
+    "MonitorResult",
+    "Alarm",
     # search
     "Grammar",
     "canonical",

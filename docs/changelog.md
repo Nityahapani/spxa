@@ -21,6 +21,213 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   bound $(1 - x)^+$. Custom grids must now be 1-D, finite, positive and strictly increasing, with
   at least three points; shorter or non-finite grids raised `IndexError` or failed inside SciPy.
 
+## [1.4.0] — 2026-11-28
+
+Theme: inference beyond a single best fit. Posterior probabilities over discovered structures,
+live monitoring of a fitted model, and Lévy-driven CARMA processes.
+
+### Added
+
+- **Exact likelihood Hessian** (`spxa.graph.autodiff.discovery.likelihood_value_grad_hess`): the
+  binned discovery likelihood with its Hessian in the free coordinates, from second-order jets.
+  It matches differences of the exact gradient to $10^{-8}$ relative on seven structures.
+- **Model evidence** (`spxa.discovery.bayes`):
+  - `laplace_evidence`: the Laplace approximation of $\log p(D\mid M)$ at the posterior mode,
+    using the exact likelihood Hessian;
+  - `importance_evidence`: an unbiased multivariate-$t$ importance-sampling check, with a standard
+    error and an effective sample size;
+  - priors on the free coordinates: `GaussianPrior` and `default_prior`.
+
+  Laplace matches adaptive quadrature to $8\times10^{-5}$ at $n = 2000$, and its error falls like $1/n$.
+- **Structure posterior and model averaging** (`spxa.discovery.posterior`): `structure_posterior(report)`
+  or `report.posterior()` gives $P(M_i\mid D)$ over the fitted candidates under a prior over
+  structures. The result reports Bayes factors, credible sets and BIC weights for comparison.
+  - `evidence="importance"` uses importance-sampling evidences, with delta-method errors on the
+    probabilities (`probability_se`).
+  - `StructurePosterior.predictive` is the posterior predictive law of $X_t$, a `MixtureDistribution`
+    over structures and, optionally, Laplace parameter draws.
+  - `StructurePosterior.option_prices` gives model-averaged European prices with their posterior
+    standard deviation.
+- **SMC evidence** (`spxa.discovery.smc`): `smc_evidence(evidence, binned)` estimates $\log p(D\mid M)$
+  by tempering particles from the Laplace-$t$ reference to the posterior.
+  - Temperatures adapt to keep the conditional ESS at 95% of the particles, with systematic
+    resampling and random-walk Metropolis moves.
+  - The standard error comes from independent runs, and posterior draws come from the weighted
+    particles.
+  - It does not rest on a few heavy importance weights when a posterior is far from Gaussian.
+  - `structure_posterior(..., evidence="smc")` uses it, and `tempered_smc` is the generic engine.
+- **Live monitoring** (`spxa.discovery.monitor`): `PageCUSUM(null, alternative, binned)` watches
+  new increments for a change from a fitted law to a specified alternative. It runs Page's CUSUM on
+  the smoothed binned log-likelihood ratio.
+  - The in-control average run length is at least $e^h$ (`arl0=` sets $h$), and the chance of a
+    false alarm within $n$ observations is at most $n e^{-h}$. Both are exact and need no asymptotics,
+    because $E_0[e^{\lambda}] \le 1$ for the binned ratio.
+  - Alarms report an estimated change point. `kl_alternative` and `expected_delay` give the
+    detection drift and delay; `run` processes batches and `update` streams.
+  - `BinnedData.kernel_weights(x)` gives the kernel weights of new observations on fitted bins.
+  - **No single alternative needed:** `ShiryaevRoberts(null, alternatives, binned)` is a mixture
+    Shiryaev–Roberts detector over several alternatives. Its in-control ARL is again at least
+    $e^h$, a nearly tight bound. `local_alternatives(null, binned, kl)` puts alternatives in every
+    Fisher-information direction at an exact divergence, and alarms name the alternative that fired.
+  - `average_run_length(cusum, law)` computes CUSUM run lengths by the Brook–Evans Markov chain.
+    It agrees with simulation to within 1%.
+  - `report.monitor()` builds either detector from a discovered model.
+- **CARMA processes** (`spxa.zoo.beyond.carma`): `CARMAProcess(ar, ma, driver)`, alias `CARMA`, is the
+  Lévy-driven continuous-time ARMA(p, q) process $a(D)Y = b(D)DL$ in state-space form (Brockwell 2001).
+  - Exact stationary quantities: mean, autocovariance (Lyapunov), spectral density, the kernel
+    $g(t) = b^\top e^{At}e_p$, cumulants $\kappa_n(L_1)\int g^n$ by residue sums, and the characteristic
+    function $\exp\int\psi_L(ug)$.
+  - Simulation is exact with a Brownian driver. Other Lévy drivers use averaged-kernel substeps,
+    which keep the mean exact with an $O(\delta^2)$ variance error.
+  - `from_roots` builds the process from AR and MA zeros. CARMA(1, 0) reproduces the OU process.
+- **CARMA estimation** (`spxa.calibration.filter.carma`):
+  - `carma_kalman_filter` and `carma_log_likelihood` give the exact Kalman-filter likelihood of
+    discretely observed CARMA data, on even grids or irregular times. It equals the dense Gaussian
+    likelihood to $10^{-11}$. Lévy drivers make it a quasi-likelihood.
+  - `fit_carma` is the Gaussian QMLE. It profiles out $\sigma^2$ and the mean, and searches the
+    zeros over a Hurwitz factorisation, so every candidate is causal and minimum-phase.
+    `select_carma_order` ranks orders by BIC or AIC.
+  - On even grids, the filter switches to its steady state and runs the remaining modes through
+    `lfilter`, so a likelihood on 5000 points takes milliseconds.
+- **Example 10** (`examples/10_inference_monitoring_carma.py`): posterior over structures, model-averaged
+  prices, monitoring with `report.monitor()`, and fitting a Gamma-driven CARMA(2, 1).
+- `Evidence.mode_gap` $= \tfrac12 g^\top H^{-1} g$, the error of the reported mode in nats.
+  `laplace_evidence` counts as converged when it is below `MODE_GAP_TOLERANCE = 1e-6`. The binned
+  likelihood's $10^{-7}$ kinks can stall the gradient above a fixed tolerance at an accurate mode.
+
+### Fixed
+
+- **The binned discovery likelihood could exploit COS aliasing.** The cosine series on the
+  data's interval $[a, b]$ folds a law's outside mass back inside, so a model could gain likelihood
+  from mass far from every observation. On Merton returns with jump mean $-2\%$, the maximiser put
+  the jump mean at $-85\%$ and beat the true parameters by 3 log-likelihood units.
+  `BinnedData.cos_grid` now widens the interval in quarter steps until it holds the model's
+  $\kappa_1 \pm 12\sqrt{\kappa_2 + h^2 + \sqrt{\kappa_4}}$ range, with proportionally more terms.
+  Laws needing more than `MAX_WIDENING = 12` times the data's interval get the penalty value. Exact
+  gradients and Hessians use the same grid.
+  - Effect: in 72 stress fits of `BM + NormalJumps` to Merton samples, the fixed interval sent the
+    jump mean beyond $\pm 0.2$ in 43 fits; the adaptive one did so in none.
+  - Test change: `VG - Gamma` now reaches its near-equivalent optimum, so
+    `test_sum_of_pure_jump_laws_up_to_near_equivalence` expects all three near-equivalent sums at
+    the top, and checks that each one fits.
+  - Cost: binned fits take about twice as long.
+
+## [1.3.0] — 2026-11-25
+
+Theme: exact derivatives through the process algebra. Every derivative is labelled `EXACT`,
+`NUMERICAL` or `STOCHASTIC`; see `docs/theory/exact_derivatives.md`.
+
+### Added
+
+- **Forward-mode jets** (`spxa.graph.autodiff.jet`): value, gradient and optional Hessian through
+  NumPy ufuncs, array functions and SciPy special functions. These include the order derivative of
+  $K_\nu$, complex trigamma/tetragamma and `np.prod`. Conversions that would drop derivatives raise
+  `JetError`.
+- **`spxa.grad`, `spxa.value_and_grad`, `spxa.jacobian`, `spxa.hessian`**: JAX-style transforms over
+  jets (`spxa.graph.autodiff.api`).
+- **`DiffProcess` and `Param`** (`spxa.graph.autodiff.process`; also `spxa.DiffProcess`):
+  - closed-form exponents for every zoo Lévy family, composed through `+`, scaling and `@`;
+  - exact parameter gradients and Hessians of $\psi$;
+  - exact cumulants and cumulant Jacobians from Taylor series of $\psi(-iz)$ with jet coefficients;
+  - CGMY is exact across the $\Gamma(-Y)$ poles at $Y = 0, 1$.
+- **Fourier prices with exact Jacobians and Hessians** (`spxa.graph.autodiff.fourier`):
+  - COS, Carr–Madan and Lewis pricers, `price_and_gradient`, and `fourier_price_node` for graphs;
+  - COS differentiates its truncation interval (`track_interval=True`), so the gradient matches
+    differences of the computed price to rounding;
+  - prices are never clipped;
+  - `cos_price_surface` prices a whole surface. The unit-time cumulants are computed once, and the
+    payoff matrix is differentiated in closed form in the interval end points. An exact options
+    Jacobian costs three to four residual evaluations for three to five parameters, less than SciPy's
+    two-point differences ($n + 1$).
+- **Exact calibration derivatives:**
+  - `discovery.fit_structure(gradient="exact")` and `discovery.fit_options(jac="exact")`, via
+    `spxa.graph.autodiff.discovery`;
+  - `rates.calibrate_sabr(jac="exact")`, with the ATM-pinned $\alpha$ differentiated implicitly;
+  - `LeastSquaresOptimizer.minimize(..., jac=)`;
+  - `vol.calibrate_svi_butterfly_free`, `vol.calibrate_svi_surface` and `vol.calibrate_ssvi`
+    (`jac="exact"`): closed-form SLSQP gradients of the objective and of every constraint,
+    including Durrleman's $g$ on the grid; `HestonLikePhi` and `PowerLawPhi` gain
+    `parameter_gradient`;
+  - `rates.calibrate_hull_white(mode="global", jac="exact")`, through the new
+    `rates.hull_white_price_and_gradient`. Jamshidian swaptions and caplets are differentiated in
+    closed form, with the Jamshidian strikes frozen by the envelope theorem; integral swaptions are
+    differentiated under the integral. Gradients agree with a 30-digit mpmath reference to
+    $10^{-11}$.
+
+  Each defaults to exact; `"2-point"` restores differences. CGMY option fits reach an objective of
+  $2\times10^{-15}$ instead of $3\times10^{-9}$.
+- **Monte Carlo gradients with standard errors** (`spxa.graph.autodiff.montecarlo`):
+  - pathwise, with implicit reparameterisation of Gamma and inverse Gaussian variates and a Poisson
+    score; $\partial G/\partial a$ agrees with mpmath to $10^{-11}$;
+  - likelihood ratio through closed densities;
+  - Malliavin delta and vega.
+- **Gradient tape** (`GradientTape`):
+  - exactness labels per source in `GradientResult`;
+  - `strict=True`, which raises `InexactGradientError`;
+  - `GradientTape.jacobian`, plus the functions `jvp` and `forward_hessian` (exact) in
+    `spxa.graph.autodiff.tape`;
+  - unbroadcast adjoints, with complex cotangents in the JAX convention.
+- **`GRADIENTS`**: seven laws in `spxa.laws` that check these derivatives against differences of
+  independent code and against the chain rules. `default_suite` now has 53 laws in eight groups.
+- **Compiled kernels** (`spxa.compile`, `Process.compile()`; see `docs/compile.md`):
+  - one expression DAG for $\psi(u;\theta)$ of any zoo Lévy expression built with `+`, scaling
+    and `@`, emitted as straight-line NumPy, Numba or JAX code for one parameter vector or a batch;
+  - symbolic parameter gradients and Hessians, $\partial\psi/\partial u$, and cumulants with their
+    Jacobian (generated up to order four, Taylor mode beyond);
+  - exact fused samplers (`simulate`, `sample_at`, `paths`) with merged Gaussian parts, aggregated
+    jump sums and per-path parameter batches;
+  - batched COS prices with the exact Jacobian, including the truncation interval; they match the
+    graph COS pricer to $10^{-12}$;
+  - `export()`, a standalone NumPy module of the exponent and gradient, identical to the
+    in-process NumPy kernel bit for bit;
+  - Numba and JAX match NumPy on edge cases that change finite results (such as $0^{y}$ for complex
+    $y$). JAX pads array axes to power-of-two lengths, so changing shapes recompile a logarithmic
+    number of times;
+  - a conformance suite of 24 random composition trees checks the exponent, gradient, cumulants,
+    sampler and backends against the zoo and `DiffProcess`;
+  - against the uncompiled paths, gradients are 5–8× faster and COS prices with the Jacobian
+    2.5–3× faster. A composite with a family that lacks a vectorised zoo exponent evaluates about
+    85× faster. `benchmarks/compile_report.py` prints the comparison.
+
+### Fixed
+
+- **`discover` beam search kept the first warm start of a structure.** A structure reached from
+  several parents was fitted only from the first parent's estimate. For a Merton sample,
+  `BM + NormalJumps` could start in a many-tiny-jumps basin (BIC worse by about 700) and lose to
+  `BM + VG`, depending on the search seed and on floating-point details of the platform. Each
+  parent's warm start is now tried and the best optimum kept.
+- **Inverse Gaussian sampling at tiny clock increments.** `NIG` and `InverseGaussianProcess`
+  `sample_at` drew with `Generator.wald`, which raises once the shape parameter underflows. So
+  `(NIG(10, -2, 0.5) @ GammaProcess(5, 5)).simulate(252, 2000)` raised. They now use the
+  Michael–Schucany–Haas method with the smaller root written without cancellation. The draw
+  depends only on the mean-to-shape ratio, so it stays exact.
+- **`HestonLikePhi` was $\lambda$ times Gatheral and Jacquier's curvature.** It now returns
+  $\varphi(\theta) = \frac{1}{\lambda\theta}\bigl(1 - \frac{1-e^{-\lambda\theta}}{\lambda\theta}\bigr)$,
+  as documented. `theta_phi_derivative` already used that definition, so the calendar conditions
+  mixed the two. With the old curvature the bound $\lambda \ge (1+|\rho|)/4$ (Corollary 4.1), which
+  `calibrate_ssvi(no_arbitrage=True)` imposes, did not exclude butterfly arbitrage; at $\lambda = 20$
+  Theorem 4.2 failed. Surfaces built with `HestonLikePhi(lam)` change: at $\lambda = 2$ the skew halves.
+- **`calibrate_ssvi` ATM variances.** The SVI fit that reads $\theta_t$ now searches $m$ within four
+  strike spans and $\sigma \le 50$. That range contains the SSVI slice parameters
+  $m = -\rho/\varphi$ and $\sigma = \sqrt{1-\rho^2}/\varphi$. Before, a short-expiry $\theta$ could be off
+  by $10^{-5}$ when $\varphi$ was small.
+- **Generalized hyperbolic.** The Lévy measure returned the GH probability density. It is now
+  Raible's Lévy density, so `GH + Drift` and `c * GH` have the right exponent (the error was O(1)).
+- **Exact composite exponents.** `c * X` and `X + Y` now use their children's exponents exactly.
+  They had used quadratures of the Lévy measure, which were $1.4\times10^{-8}$ off for `0.5 * NIG`.
+- **Graph VJPs:**
+  - the array finite-difference fallback;
+  - the `Sum`/`Mean` axis VJPs and the `MatMul` vector VJP;
+  - the `Pow`/`Log`/`Sqrt` VJPs at the edges of their domains;
+  - the weight gradient of the weighted MSE;
+  - `SubgraphNode` (it now takes `grad_output` and no longer mutates parameters).
+
+  An exact Cholesky VJP was added.
+- **Characteristic-function nodes:**
+  - they take process parameters as inputs, so gradients now reach them;
+  - the CGF uses the continuous logarithm;
+  - moments of orders 3 and 4 are correct.
+
 ## [1.2.0] — 2026-11-21
 
 ### Added
