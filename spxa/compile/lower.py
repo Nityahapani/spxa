@@ -50,89 +50,325 @@ __all__ = [
 
 
 class LNode:
+    """Node of the structural tree that ``lower`` keeps beside the IR exponent.
+
+    The tree mirrors the process expression. It rebuilds the process at new parameter
+    values (``build``), prints it (``story``) and produces its exponent (``psi``).
+    Subclasses: ``LLeaf``, ``LScale``, ``LSum``, ``LSub`` and ``LOpaque``.
+    """
+
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:  # pragma: no cover - abstract
+        """Characteristic exponent of this subtree as an IR expression.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         raise NotImplementedError
 
     def build(self, theta: Sequence[float]) -> Any:  # pragma: no cover - abstract
+        """Rebuild the process this subtree represents at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+
+        Returns
+        -------
+        Any
+            A process object.
+        """
         raise NotImplementedError
 
     def story(self, theta: Sequence[float]) -> str:  # pragma: no cover - abstract
+        """Human-readable formula of this subtree at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+
+        Returns
+        -------
+        str
+        """
         raise NotImplementedError
 
 
 @dataclass
 class LLeaf(LNode):
+    """A primitive process compiled by a rule from :mod:`spxa.compile.rules`.
+
+    Attributes
+    ----------
+    spec : LeafSpec
+        The compilation recipe: exponent, constructor and parameter names.
+    slots : tuple of int
+        Positions of this leaf's parameters in ``theta``.
+    label : str
+        Display name: the family, e.g. ``"BrownianMotion"``, or ``"BrownianMotion[1]"`` for
+            its second occurrence.
+    """
+
     spec: LeafSpec
     slots: Tuple[int, ...]
     label: str
 
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:
+        """The rule's exponent applied to this leaf's parameter slots.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         return self.spec.psi(u, [P[i] for i in self.slots])
 
     def build(self, theta: Sequence[float]) -> Any:
+        """Construct the primitive process from its slots of ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return self.spec.build([float(theta[i]) for i in self.slots])
 
     def story(self, theta: Sequence[float]) -> str:
+        """``Family(name=value, ...)``, with values to 6 significant digits.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         body = ", ".join(f"{n}={float(theta[i]):.6g}" for n, i in zip(self.spec.names, self.slots))
         return f"{self.spec.family}({body})"
 
 
 @dataclass
 class LScale(LNode):
+    r"""A scaled process :math:`cX`, with :math:`\psi_{cX}(u) = \psi_X(cu)`.
+
+    Attributes
+    ----------
+    base : LNode
+        The process being scaled.
+    slot : int
+        Position of the scale factor c in ``theta``.
+    """
+
     base: LNode
     slot: int
 
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:
+        r""":math:`\psi_X(cu)`: the base exponent at the scaled frequency.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         return self.base.psi(P[self.slot] * u, P)
 
     def build(self, theta: Sequence[float]) -> Any:
+        """``c * base`` at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return float(theta[self.slot]) * self.base.build(theta)
 
     def story(self, theta: Sequence[float]) -> str:
+        """``c * <base story>``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return f"{float(theta[self.slot]):.6g} * {self.base.story(theta)}"
 
 
 @dataclass
 class LSum(LNode):
+    r"""A sum of independent processes, :math:`\psi_{X+Y} = \psi_X + \psi_Y`.
+
+    Attributes
+    ----------
+    a, b : LNode
+        The two summands.
+    """
+
     a: LNode
     b: LNode
 
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:
+        r""":math:`\psi_a(u) + \psi_b(u)`.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         return self.a.psi(u, P) + self.b.psi(u, P)
 
     def build(self, theta: Sequence[float]) -> Any:
+        """``a + b`` at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return self.a.build(theta) + self.b.build(theta)
 
     def story(self, theta: Sequence[float]) -> str:
+        """``(<a> + <b>)``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return f"({self.a.story(theta)} + {self.b.story(theta)})"
 
 
 @dataclass
 class LSub(LNode):
+    r"""Subordination :math:`X \circ T`, with :math:`\psi_{X\circ T}(u) = \psi_T(-i\,\psi_X(u))`.
+
+    Attributes
+    ----------
+    x : LNode
+        The parent process.
+    clock : LNode
+        The subordinator T.
+    """
+
     x: LNode
     clock: LNode
 
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:
+        r"""The clock's exponent evaluated at :math:`-i\,\psi_X(u)`.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         return self.clock.psi(-1j * self.x.psi(u, P), P)
 
     def build(self, theta: Sequence[float]) -> Any:
+        """``x @ clock`` at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return self.x.build(theta) @ self.clock.build(theta)
 
     def story(self, theta: Sequence[float]) -> str:
+        """``(<x> @ <clock>)``.
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return f"({self.x.story(theta)} @ {self.clock.story(theta)})"
 
 
 @dataclass
 class LOpaque(LNode):
+    """An exact Lévy process with no compilation rule, kept as a fixed opaque call.
+
+    Its parameters are not inputs of the kernel, so it has no parameter derivative,
+    and ``build`` and ``story`` ignore ``theta``.
+
+    Attributes
+    ----------
+    process : Any
+        The process; its own ``_char_exponent`` is called at evaluation time.
+    """
+
     process: Any
 
     def psi(self, u: Expr, P: Sequence[Expr]) -> Expr:
+        """An IR ``call`` node that evaluates the process's own exponent.
+
+        Parameters
+        ----------
+        u :
+            The frequency expression the exponent is evaluated at.
+        P :
+            Parameter expressions, indexed by slot.
+
+        Returns
+        -------
+        Expr
+            The characteristic exponent of this subtree.
+        """
         return I.call(self.process, u)
 
     def build(self, theta: Sequence[float]) -> Any:
+        """The stored process, unchanged (``theta`` is ignored).
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return self.process
 
     def story(self, theta: Sequence[float]) -> str:
+        """``repr`` of the stored process (``theta`` is ignored).
+
+        Parameters
+        ----------
+        theta :
+            Flat parameter vector of the whole lowered expression.
+        """
         return f"{self.process!r}"
 
 
@@ -158,6 +394,18 @@ class Lowered:
         return self.tree.build(th)
 
     def story(self, theta: Optional[Sequence[float]] = None) -> str:
+        """Human-readable formula of the process at ``theta``.
+
+        Parameters
+        ----------
+        theta :
+            Full parameter vector; defaults to the lowered values.
+
+        Returns
+        -------
+        str
+            For example ``(BrownianMotion(mu=0.05, sigma=0.2) @ GammaProcess(a=1, b=1))``.
+        """
         th = self.values if theta is None else np.asarray(theta, dtype=float)
         return self.tree.story(th)
 
