@@ -27,6 +27,11 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   default parameters, floors and output shape. Kou's `jump_transform` is documented as taking a
   uniform shock, where Merton and Bates take a standard normal one. `diff` joins the docstring
   guard.
+- **`spxa.compile` is fully documented.** The 54 missing docstrings were the IR constructors in
+  `compile.ir` (`add`, `mul`, `log`, `ge`, ...), the structural-tree classes in `compile.lower`
+  and a few properties. Each constructor now says what it folds and simplifies, the kind of node it
+  returns and when it raises. For example, `log` and `sqrt` of a negative real are NaN as in NumPy,
+  and `0 * x` is folded to 0 symbolically. `compile` joins the docstring guard.
 - **`tests/unit/test_docstrings.py`** requires a docstring on every public function, class and
   method in the fully documented packages: `analytics`, `calculus`, `geom`, `ops`, `rough`,
   `signature`, `sim` and `vis`.

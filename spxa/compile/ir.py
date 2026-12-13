@@ -158,6 +158,7 @@ class Expr:
     # -- predicates ----------------------------------------------------------
     @property
     def is_const(self) -> bool:
+        """Whether this node is a constant."""
         return self.op == "const"
 
     def const_value(self) -> Any:
@@ -167,6 +168,19 @@ class Expr:
         return self.payload
 
     def is_const_equal(self, v: Number) -> bool:
+        """Whether this node is a non-boolean constant equal to ``v``.
+
+        Used by the constructors to apply the exact identities x + 0, x · 1 and so on.
+
+        Parameters
+        ----------
+        v :
+            The number to compare with (``==``, so 0 matches 0.0 and 0j).
+
+        Returns
+        -------
+        bool
+        """
         return self.op == "const" and self.kind != BOOL and self.payload == v
 
     # -- operators -----------------------------------------------------------
@@ -302,6 +316,17 @@ def var() -> Expr:
 
 
 def as_expr(x: Any) -> Expr:
+    """Return ``x`` unchanged if it is an ``Expr``, otherwise ``const(x)``.
+
+    Parameters
+    ----------
+    x :
+        An ``Expr``, or a bool, real or complex number.
+
+    Returns
+    -------
+    Expr
+    """
     return x if isinstance(x, Expr) else const(x)
 
 
@@ -351,6 +376,22 @@ def _promote_ok(neutral: Expr, other: Expr) -> bool:
 
 
 def add(a: Any, b: Any) -> Expr:
+    """:math:`a + b`.
+
+    Constants are folded. A constant 0 operand is dropped, unless the 0 is complex and
+    the other operand real (dropping it would change the kind). The operands are stored
+    in canonical order, which is exact because IEEE addition commutes.
+
+    Parameters
+    ----------
+    a, b :
+        ``Expr`` nodes or numbers (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        The sum; complex if either operand is complex.
+    """
     a, b = as_expr(a), as_expr(b)
     kind = _join(a.kind, b.kind)
     if _all_const((a, b)):
@@ -364,6 +405,18 @@ def add(a: Any, b: Any) -> Expr:
 
 
 def neg(a: Any) -> Expr:
+    """:math:`-a`; a double negation cancels.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        The negation, of the same kind as ``a``.
+    """
     a = as_expr(a)
     kind = _join(a.kind)
     if a.op == "const":
@@ -379,6 +432,23 @@ def sub(a: Any, b: Any) -> Expr:
 
 
 def mul(a: Any, b: Any) -> Expr:
+    r""":math:`a \cdot b`.
+
+    Constants are folded. A constant 1 is dropped and a constant -1 becomes ``neg``
+    (both only when the kind is preserved). A constant 0 gives 0 symbolically, which
+    differs from IEEE only when the other operand is infinite or NaN. The operands are
+    stored in canonical order.
+
+    Parameters
+    ----------
+    a, b :
+        ``Expr`` nodes or numbers (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        The product; complex if either operand is complex.
+    """
     a, b = as_expr(a), as_expr(b)
     kind = _join(a.kind, b.kind)
     if _all_const((a, b)):
@@ -395,6 +465,22 @@ def mul(a: Any, b: Any) -> Expr:
 
 
 def div(a: Any, b: Any) -> Expr:
+    """:math:`a / b`.
+
+    Constants are folded. Division by a constant 1 is dropped (when the kind is
+    preserved), and a constant 0 numerator gives 0 symbolically, which differs from
+    IEEE only when ``b`` is 0, infinite or NaN.
+
+    Parameters
+    ----------
+    a, b :
+        ``Expr`` nodes or numbers (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        The quotient; complex if either operand is complex.
+    """
     a, b = as_expr(a), as_expr(b)
     kind = _join(a.kind, b.kind)
     if _all_const((a, b)):
@@ -436,34 +522,135 @@ def _unary(op: str, a: Any, payload: Any = None) -> Expr:
 
 
 def exp(a: Any) -> Expr:
+    """:math:`e^a`.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("exp", a)
 
 
 def expm1(a: Any) -> Expr:
+    """:math:`e^a - 1`, accurate for small ``a`` (``np.expm1``).
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("expm1", a)
 
 
 def log(a: Any) -> Expr:
+    r"""Natural logarithm, with NumPy semantics.
+
+    A real node stays real, so ``log`` of a negative real is NaN, not
+    :math:`\log|a| + i\pi`; complex arguments use the principal branch.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("log", a)
 
 
 def log1p(a: Any) -> Expr:
+    r""":math:`\log(1 + a)`, accurate for small ``a`` (``np.log1p``).
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``; NaN for a real argument below -1.
+    """
     return _unary("log1p", a)
 
 
 def sqrt(a: Any) -> Expr:
+    """Square root, with NumPy semantics.
+
+    A real negative argument gives NaN; complex arguments use the principal branch.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("sqrt", a)
 
 
 def sin(a: Any) -> Expr:
+    r""":math:`\sin a`.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("sin", a)
 
 
 def cos(a: Any) -> Expr:
+    r""":math:`\cos a`.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("cos", a)
 
 
 def tan(a: Any) -> Expr:
+    r""":math:`\tan a`.
+    Folded to a constant when ``a`` is constant.
+    Parameters
+    ----------
+    a :
+        An ``Expr`` or a number (wrapped with ``const``).
+
+    Returns
+    -------
+    Expr
+        Of the same kind as ``a``.
+    """
     return _unary("tan", a)
 
 
@@ -478,24 +665,111 @@ def sinc_d1(a: Any) -> Expr:
 
 
 def gamma(a: Any) -> Expr:
+    r""":math:`\Gamma(a)` for real ``a`` (``scipy.special.gamma``).
+
+    Parameters
+    ----------
+    a :
+        A real ``Expr`` or a real number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is not real.
+    """
     return _unary("gamma", a)
 
 
 def digamma(a: Any) -> Expr:
+    r""":math:`\psi(a) = \Gamma'(a)/\Gamma(a)` for real ``a``.
+
+    Parameters
+    ----------
+    a :
+        A real ``Expr`` or a real number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is not real.
+    """
     return _unary("digamma", a)
 
 
 def polygamma(n: int, a: Any) -> Expr:
+    r""":math:`\psi^{(n)}(a)`, the n-th derivative of the digamma function, for real ``a``.
+
+    Parameters
+    ----------
+    n :
+        Order, at least 1; use ``digamma`` for order 0. Stored as the node payload.
+    a :
+        A real ``Expr`` or a real number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``n < 1`` or ``a`` is not real.
+    """
     if int(n) < 1:
         raise CompileError("polygamma order must be >= 1 (use digamma for 0)")
     return _unary("polygamma", a, int(n))
 
 
 def sign(a: Any) -> Expr:
+    """Sign of a real argument: -1, 0 or 1 (``np.sign``).
+
+    Parameters
+    ----------
+    a :
+        A real ``Expr`` or a real number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is not real.
+    """
     return _unary("sign", a)
 
 
 def abs_(a: Any) -> Expr:
+    """:math:`|a|`, the modulus for complex ``a``.
+
+    Parameters
+    ----------
+    a :
+        A real or complex ``Expr``, or a number.
+
+    Returns
+    -------
+    Expr
+        Always a real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is boolean.
+    """
     a = as_expr(a)
     if a.kind == BOOL:
         raise CompileError("abs of a boolean")
@@ -505,6 +779,23 @@ def abs_(a: Any) -> Expr:
 
 
 def real(a: Any) -> Expr:
+    """Real part; returns ``a`` itself when it is already real.
+
+    Parameters
+    ----------
+    a :
+        A real or complex ``Expr``, or a number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is boolean.
+    """
     a = as_expr(a)
     if a.kind == BOOL:
         raise CompileError("real part of a boolean")
@@ -516,6 +807,23 @@ def real(a: Any) -> Expr:
 
 
 def imag(a: Any) -> Expr:
+    """Imaginary part; the constant 0.0 when ``a`` is real.
+
+    Parameters
+    ----------
+    a :
+        A real or complex ``Expr``, or a number.
+
+    Returns
+    -------
+    Expr
+        A real node.
+
+    Raises
+    ------
+    CompileError
+        If ``a`` is boolean.
+    """
     a = as_expr(a)
     if a.kind == BOOL:
         raise CompileError("imaginary part of a boolean")
@@ -561,18 +869,90 @@ def _compare(op: str, a: Any, b: Any) -> Expr:
 
 
 def ge(a: Any, b: Any) -> Expr:
+    r""":math:`a \ge b` for real operands.
+
+    Parameters
+    ----------
+    a, b :
+        Real ``Expr`` nodes or real numbers.
+
+    Returns
+    -------
+    Expr
+        A boolean node, usable only as the condition of ``where``. Folded to a boolean
+        constant when both operands are constants.
+
+    Raises
+    ------
+    CompileError
+        If either operand is complex or boolean.
+    """
     return _compare("ge", a, b)
 
 
 def gt(a: Any, b: Any) -> Expr:
+    """:math:`a > b` for real operands.
+
+    Parameters
+    ----------
+    a, b :
+        Real ``Expr`` nodes or real numbers.
+
+    Returns
+    -------
+    Expr
+        A boolean node, usable only as the condition of ``where``. Folded to a boolean
+        constant when both operands are constants.
+
+    Raises
+    ------
+    CompileError
+        If either operand is complex or boolean.
+    """
     return _compare("gt", a, b)
 
 
 def le(a: Any, b: Any) -> Expr:
+    r""":math:`a \le b`, stored as ``ge(b, a)``.
+
+    Parameters
+    ----------
+    a, b :
+        Real ``Expr`` nodes or real numbers.
+
+    Returns
+    -------
+    Expr
+        A boolean node, usable only as the condition of ``where``. Folded to a boolean
+        constant when both operands are constants.
+
+    Raises
+    ------
+    CompileError
+        If either operand is complex or boolean.
+    """
     return _compare("ge", b, a)
 
 
 def lt(a: Any, b: Any) -> Expr:
+    """:math:`a < b`, stored as ``gt(b, a)``.
+
+    Parameters
+    ----------
+    a, b :
+        Real ``Expr`` nodes or real numbers.
+
+    Returns
+    -------
+    Expr
+        A boolean node, usable only as the condition of ``where``. Folded to a boolean
+        constant when both operands are constants.
+
+    Raises
+    ------
+    CompileError
+        If either operand is complex or boolean.
+    """
     return _compare("gt", b, a)
 
 

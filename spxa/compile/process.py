@@ -92,6 +92,7 @@ class CompiledProcess:
 
     @property
     def n_params(self) -> int:
+        """Number of free parameters, the length of ``values``."""
         return self.kernel.n_free
 
     @property
