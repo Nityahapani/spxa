@@ -58,6 +58,7 @@ class HullWhitePaths:
         return self.x[i], self.discount[i]
 
     def short_rate(self, t: float) -> np.ndarray:
+        """Pathwise short rate r = φ(t) + x_t at a simulated time."""
         return self.model.short_rate(t, self.at(t)[0])
 
     def zero_bond(self, t: float, T: Any) -> np.ndarray:

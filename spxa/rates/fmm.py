@@ -43,6 +43,10 @@ class ForwardMarketModel(LiborMarketModel):
         return np.clip((end - t) / (end - start), 0.0, 1.0)
 
     def sigma(self, t: float) -> np.ndarray:
+        """Volatility of each forward at time ``t``, k · vol(T_i - t) · g_i(t).
+
+        It decays linearly to 0 over the forward's accrual period.
+        """
         tau = np.maximum(self.times[:-1] - t, 0.0)
         return self.k * self.vol(tau) * self.decay(t)
 
@@ -70,6 +74,7 @@ class ForwardMarketModel(LiborMarketModel):
         return C * self.correlation
 
     def caplet_variance(self, i: int) -> float:
+        """Total variance of forward ``i`` from 0 to the end of its accrual period, T_(i+1)."""
         return float(self.covariance(0.0, self.times[i + 1])[i, i])
 
     def caplet_vol(self, i: int) -> float:
@@ -103,6 +108,13 @@ class FMMPaths:
         return m.discounts[0] / np.prod(1.0 + m.tau[:k] * self.fixings[:, :k], axis=1)
 
     def price(self, values: np.ndarray, k: int) -> tuple[float, float]:
+        """Monte Carlo price of ``values`` paid at T_k: deflated mean and standard error.
+
+        Returns
+        -------
+        tuple of float
+            ``(mean, standard_error)``.
+        """
         x = np.asarray(values, float) * self.deflator(k)
         return float(x.mean()), float(x.std(ddof=1) / math.sqrt(x.size))
 

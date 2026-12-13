@@ -26,12 +26,25 @@ __all__ = ["CheyetteCalibration", "calibrate_cheyette"]
 
 @dataclass(frozen=True)
 class CheyetteCalibration:
+    """Result of :func:`calibrate_cheyette`.
+
+    Attributes
+    ----------
+    model :
+        The calibrated model.
+    prices : np.ndarray
+        Model prices of the calibration instruments.
+    targets : np.ndarray
+        The market prices they were fitted to.
+    """
+
     model: Cheyette
     prices: np.ndarray
     targets: np.ndarray
 
     @property
     def max_relative_error(self) -> float:
+        """Largest calibration error, max |price / target - 1| over the instruments."""
         return float(np.max(np.abs(self.prices / self.targets - 1)))
 
 
@@ -44,6 +57,40 @@ def calibrate_cheyette(
     initial: tuple[float, float] = (0.01, 0.0),
     beta_bounds: tuple[float, float] = (-2.0, 5.0),
 ) -> CheyetteCalibration:
+    """Calibrate piecewise-constant σ(t) and a common skew β to swaption prices.
+
+    There is one σ level per distinct expiry, with knots at all but the last, plus one β.
+    They are fitted by bounded least squares on relative price errors, using
+    :func:`cheyette_swaption` (64 time steps) as the pricer. σ ranges over [1e-5, 0.2] and
+    β over ``beta_bounds``.
+
+    Parameters
+    ----------
+    curve :
+        Initial curve.
+    swaptions :
+        Calibration swaptions.
+    targets :
+        Their market prices, one per swaption.
+    projection :
+        Curve projecting the floating index; defaults to ``curve``.
+    kappa :
+        Fixed mean reversion.
+    initial :
+        Starting ``(sigma, beta)``.
+    beta_bounds :
+        Bounds for β.
+
+    Returns
+    -------
+    CheyetteCalibration
+
+    Raises
+    ------
+    ValueError
+        If the targets do not match the swaptions, or there are fewer quotes than
+        parameters (add strikes away from the money to identify β).
+    """
     tgt = np.asarray(targets, float)
     if len(swaptions) != tgt.size:
         raise ValueError("need one target per swaption")

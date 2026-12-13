@@ -31,6 +31,19 @@ __all__ = ["CheyettePaths", "cheyette_paths"]
 
 @dataclass(frozen=True)
 class CheyettePaths:
+    """Simulated Cheyette state paths recorded at selected times.
+
+    Attributes
+    ----------
+    model : Cheyette
+    times : np.ndarray
+        The recorded times.
+    x, y : np.ndarray
+        The states, shape (n_times, n_paths).
+    deflator : np.ndarray
+        Pathwise discount factors to each recorded time.
+    """
+
     model: Cheyette
     times: np.ndarray  # recorded times
     x: np.ndarray  # (n_times, n_paths)
@@ -44,10 +57,33 @@ class CheyettePaths:
         return k
 
     def zero_bond(self, t: float, T: float) -> np.ndarray:
+        """Pathwise zero-coupon bond P(t, T) from the recorded states at ``t``.
+
+        Raises
+        ------
+        ValueError
+            If ``t`` was not recorded.
+        """
         k = self._row(t)
         return np.asarray(self.model.discount_bond(t, T, self.x[k], self.y[k]))
 
     def price(self, payoff: np.ndarray, t: float) -> tuple[float, float]:
+        """Monte Carlo price of ``payoff`` paid at ``t``.
+
+        Returns the mean of the deflated payoff and its standard error.
+
+        Parameters
+        ----------
+        payoff :
+            Payoff on each path, shape (n_paths,).
+        t :
+            A recorded time.
+
+        Returns
+        -------
+        tuple of float
+            ``(mean, standard_error)``, where the standard error is ``std(ddof=1) / sqrt(n_paths)``.
+        """
         v = payoff * self.deflator[self._row(t)]
         return float(v.mean()), float(v.std(ddof=1) / math.sqrt(v.size))
 

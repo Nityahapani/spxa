@@ -58,12 +58,14 @@ class CIRPlusPlus:
 
     @property
     def feller(self) -> bool:
+        """Whether the Feller condition 2κθ ≥ σ² holds (x stays positive)."""
         return 2 * self.kappa * self.theta >= self.sigma**2
 
     def _pcir(self, t: float) -> float:
         return float(cir_bond(self.x0, t, self.kappa, self.theta, self.sigma))
 
     def cir_forward(self, t: Any) -> Any:
+        """Instantaneous forward rate of the CIR component alone, f^CIR(0, t)."""
         k, h = self.kappa, math.sqrt(self.kappa**2 + 2 * self.sigma**2)
         e = np.expm1(h * np.asarray(t, float))
         den = 2 * h + (k + h) * e
@@ -74,6 +76,10 @@ class CIRPlusPlus:
         return self.curve.instantaneous_forward(t) - self.cir_forward(t)
 
     def Phi(self, t: float, T: float) -> float:
+        """Deterministic fit factor in P(t, T).
+
+        Φ(t, T) = P^M(0, T) P^CIR(0, t) / (P^M(0, t) P^CIR(0, T)).
+        """
         crv = self.curve
         return float(crv.discount(T) * self._pcir(t) / (crv.discount(t) * self._pcir(T)))
 
@@ -90,6 +96,29 @@ class CIRPlusPlus:
         return out[0] if np.ndim(T) == 0 else np.array(out)
 
     def zcb_option(self, T: float, S: float, K: float, option: str = "call") -> float:
+        """European option on a zero-coupon bond, from the CIR closed form with a shifted strike.
+
+        Parameters
+        ----------
+        T :
+            Option expiry (years).
+        S :
+            Bond maturity, with S > T.
+        K :
+            Strike, as a price per unit face.
+        option :
+            ``"call"`` or ``"put"``.
+
+        Raises
+        ------
+        ValueError
+            If not 0 < T < S, or if K <= 0.
+
+        References
+        ----------
+        Brigo, D. & Mercurio, F. Interest Rate Models - Theory and Practice. Springer.
+        The CIR++ model (deterministic-shift extension of CIR).
+        """
         if not 0 < T < S or K <= 0:
             raise ValueError("need 0 < T < S and K > 0")
         Phi = self.Phi(T, S)
@@ -113,6 +142,19 @@ class CIRPlusPlus:
         return float(c.notional * crv.discount(p) / crv.discount(e) * und)
 
     def cap(self, cap: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a cap or floor: the sum of :meth:`caplet` over its caplets.
+
+        Parameters
+        ----------
+        cap :
+            A :class:`~spxa.rates.CapFloor`.
+        projection :
+            Curve projecting the index; defaults to the model curve.
+
+        Returns
+        -------
+        float
+        """
         return float(sum(self.caplet(c, projection) for c in cap.caplets))
 
     # -- swaptions --------------------------------------------------------

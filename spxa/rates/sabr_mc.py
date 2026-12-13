@@ -42,6 +42,13 @@ class SABRPaths:
         return pay.mean(axis=1), pay.std(axis=1, ddof=1) / np.sqrt(self.F.size)
 
     def put(self, K: Any) -> tuple[np.ndarray, np.ndarray]:
+        """Undiscounted puts and their standard errors.
+
+        Returns
+        -------
+        tuple of np.ndarray
+            ``(prices, standard_errors)``, one entry per strike.
+        """
         KK = np.atleast_1d(np.asarray(K, float))
         pay = np.maximum(KK[:, None] - self.F[None, :], 0.0)
         return pay.mean(axis=1), pay.std(axis=1, ddof=1) / np.sqrt(self.F.size)
