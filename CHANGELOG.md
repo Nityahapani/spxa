@@ -32,9 +32,16 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   and a few properties. Each constructor now says what it folds and simplifies, the kind of node it
   returns and when it raises. For example, `log` and `sqrt` of a negative real are NaN as in NumPy,
   and `0 * x` is folded to 0 symbolically. `compile` joins the docstring guard.
+- **`spxa.rates` is fully documented.** It had the most gaps (224), mostly properties and
+  short methods on instruments, helpers, model results and Monte Carlo path containers. Each
+  docstring states the formula or convention used: yield compounding and duration definitions for
+  bonds, the curve each helper's quote depends on, PV sign conventions for swaps and inflation
+  swaps, and "mean and standard error" for every Monte Carlo `price`. Floors, grid choices and
+  raised errors are documented too. `rates` joins the docstring guard, which now covers all four
+  packages named in the coverage review.
 - **`tests/unit/test_docstrings.py`** requires a docstring on every public function, class and
-  method in the fully documented packages: `analytics`, `calculus`, `geom`, `ops`, `rough`,
-  `signature`, `sim` and `vis`.
+  method in the fully documented packages: `analytics`, `calculus`, `compile`, `copula`, `diff`,
+  `geom`, `ops`, `rates`, `rough`, `signature`, `sim` and `vis`.
 
 ### Fixed
 
