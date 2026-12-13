@@ -5,7 +5,7 @@ arithmetic, a differentiable computational graph, and reverse-mode Greeks.
 
 [![CI](https://github.com/Nityahapani/spxa/actions/workflows/ci.yml/badge.svg)](https://github.com/Nityahapani/spxa/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/spxa)](https://pypi.org/project/spxa/)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://pypi.org/project/spxa/)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://pypi.org/project/spxa/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Ruff](https://img.shields.io/badge/style-ruff-000000)](https://github.com/astral-sh/ruff)
 
@@ -115,14 +115,23 @@ guides.
 }
 ```
 
-## Contributing
+## Community and support
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Tests and the full audit suite must pass:
+- **Questions and bug reports:** open a [GitHub issue](https://github.com/Nityahapani/spxa/issues/new/choose).
+  There are templates for bug reports (wrong results, wrong exactness levels, crashes),
+  new-process proposals and design RFCs.
+- **Security problems:** please don't open a public issue. Report them privately as
+  described in [SECURITY.md](SECURITY.md).
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, the rules for each kind
+  of contribution, and the exactness test suite. The tests and the full audit suite must pass:
 
-```bash
-python -m pytest tests/ -q
-python audits/run_master_audit.py
-```
+  ```bash
+  python -m pytest tests/ -q
+  python audits/run_master_audit.py
+  ```
+
+- **Code of conduct:** everyone taking part in the project agrees to follow the
+  [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
