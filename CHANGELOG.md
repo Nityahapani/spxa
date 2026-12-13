@@ -22,6 +22,11 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   bivariate only, which samplers return two columns whatever `dim` is, and which values come from
   quadrature or finite differences. `StudentTCopula.spearman_rho` is documented as the Gaussian
   approximation it is. `copula` joins the docstring guard.
+- **`spxa.diff` is fully documented.** All 62 SDE overrides (`drift`, `diffusion`,
+  `jump_intensity`, `jump_transform`, `project_state` and `initial_state`) now state their formula,
+  default parameters, floors and output shape. Kou's `jump_transform` is documented as taking a
+  uniform shock, where Merton and Bates take a standard normal one. `diff` joins the docstring
+  guard.
 - **`tests/unit/test_docstrings.py`** requires a docstring on every public function, class and
   method in the fully documented packages: `analytics`, `calculus`, `geom`, `ops`, `rough`,
   `signature`, `sim` and `vis`.
