@@ -170,11 +170,25 @@ class SABR:
         _check(self.alpha, self.beta, self.rho, self.nu)
 
     def lognormal_vol(self, F: Any, K: Any, T: Any, method: str = "hagan") -> Any:
+        """Black implied volatility (of F + shift) from Hagan's expansion.
+
+        Parameters
+        ----------
+        F :
+            Forward.
+        K :
+            Strike(s).
+        T :
+            Expiry.
+        method :
+            Expansion variant passed to :func:`sabr_lognormal_vol`; default ``"hagan"``.
+        """
         return sabr_lognormal_vol(
             F, K, T, self.alpha, self.beta, self.rho, self.nu, self.shift, method
         )
 
     def normal_vol(self, F: Any, K: Any, T: Any) -> Any:
+        """Bachelier (normal) implied volatility from Hagan's expansion."""
         return sabr_normal_vol(F, K, T, self.alpha, self.beta, self.rho, self.nu, self.shift)
 
     def price(

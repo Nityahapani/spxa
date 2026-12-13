@@ -71,16 +71,20 @@ class SABRDensity:
 
     @property
     def f_min(self) -> float:
+        """Left edge of the grid, the absorbing boundary."""
         return float(self.centers[0] - 0.5 * self.h)
 
     @property
     def f_max(self) -> float:
+        """Right edge of the grid."""
         return float(self.centers[-1] + 0.5 * self.h)
 
     def mass(self) -> float:
+        """Total probability h ΣQ + P_L + P_R; 1 up to rounding."""
         return float(self.h * self.Q.sum() + self.P_L + self.P_R)
 
     def mean(self) -> float:
+        """Mean of the forward, h Σ F_j Q_j + F_min P_L + F_max P_R; the scheme keeps it at F."""
         return float(
             self.h * np.dot(self.centers, self.Q) + self.f_min * self.P_L + self.f_max * self.P_R
         )
@@ -157,12 +161,22 @@ class ArbitrageFreeSABR:
         return m.alpha / m.nu * (np.sinh(m.nu * z) + m.rho * (np.cosh(m.nu * z) - 1.0))
 
     def bounds(self) -> tuple[float, float]:
+        """Grid edges (F_min, F_max): ±n_sd √T in the paper's z, mapped to F and cut at -shift."""
         zs = self.n_sd * np.sqrt(self.T)
         lo = max(self._F_of_y(self._y_of_z(-zs)), -self.model.shift)
         hi = self._F_of_y(self._y_of_z(zs))
         return lo, hi
 
     def solve(self) -> SABRDensity:
+        """Solve the density PDE to expiry with Lawson–Swayne time stepping.
+
+        The forward is placed at a cell centre and starts as a Dirac mass there. The scheme is
+        described in the module docstring.
+
+        Returns
+        -------
+        SABRDensity
+        """
         m = self.model
         f_min, f_max = self.bounds()
         # put the forward at a cell centre

@@ -74,24 +74,35 @@ class Swaption:
 
     @property
     def strike(self) -> float:
+        """The fixed rate of the underlying swap."""
         return self.swap.fixed_rate
 
     @property
     def is_payer(self) -> bool:
+        """Whether the swaption is a payer (the swap pays fixed)."""
         return self.swap.payer
 
     @property
     def notional(self) -> float:
+        """Notional of the first fixed coupon."""
         c = self.swap.fixed[0]
         assert isinstance(c, FixedCoupon)
         return float(c.notional)
 
     def time_to_expiry(self, discount: YieldCurve) -> float:
+        """Year fraction (ACT/365F) from the curve's reference date to expiry.
+
+        Raises
+        ------
+        ValueError
+            If the curve has no reference date.
+        """
         if discount.reference_date is None:
             raise ValueError("discount curve needs a reference_date")
         return _ACT365.year_fraction(discount.reference_date, self.expiry)
 
     def forward_rate(self, discount: YieldCurve, projection: Optional[YieldCurve] = None) -> float:
+        """Forward par rate of the underlying swap."""
         return self.swap.par_rate(discount, projection)
 
     def frequency(self) -> int:
@@ -117,6 +128,26 @@ class Swaption:
         model: str = "black",
         shift: float = 0.0,
     ) -> float:
+        """Price as annuity × the undiscounted option on the forward swap rate.
+
+        Parameters
+        ----------
+        discount :
+            Discount curve; it needs a reference date.
+        projection :
+            Curve projecting the floating index; ``None`` uses ``discount``.
+        vol :
+            Volatility in the convention of ``model``.
+        model :
+            ``"black"``, ``"normal"`` (Bachelier) or ``"shifted_black"``.
+        shift :
+            Displacement for ``"shifted_black"``.
+
+        Raises
+        ------
+        ValueError
+            For an unknown model, or if the swaption has expired.
+        """
         if model not in _MODELS:
             raise ValueError(f"model must be one of {_MODELS}")
         T = self.time_to_expiry(discount)
@@ -136,6 +167,22 @@ class Swaption:
         shift: float = 0.0,
         bounds: Sequence[float] = (1e-7, 5.0),
     ) -> float:
+        """Volatility that reproduces ``price`` under ``model``, by Brent's method.
+
+        Parameters
+        ----------
+        price :
+            Target price.
+        discount, projection, model, shift :
+            As in :meth:`price`.
+        bounds :
+            Search interval for the volatility.
+
+        Raises
+        ------
+        ValueError
+            If the price is outside the range attainable within ``bounds``.
+        """
         lo, hi = bounds
 
         def f(s: float) -> float:

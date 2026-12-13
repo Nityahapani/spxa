@@ -200,6 +200,20 @@ class InflationOptionQuote:
 
 @dataclass(frozen=True)
 class JYFit:
+    """Result of :func:`calibrate_jarrow_yildirim`.
+
+    Attributes
+    ----------
+    model : JarrowYildirim
+        The fitted model.
+    parameters : dict
+        Fitted values of the calibrated parameters, by name.
+    rmse : float
+        Root-mean-square price error over the quotes.
+    success : bool
+        The optimiser's success flag for the best start.
+    """
+
     model: "JarrowYildirim"
     parameters: dict[str, float]
     rmse: float

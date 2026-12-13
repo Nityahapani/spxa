@@ -57,6 +57,13 @@ class CPIFixings:
 
     @classmethod
     def from_pairs(cls, name: str, pairs: Iterable[tuple[DateLike, float]]) -> "CPIFixings":
+        """Build the series from ``(month, level)`` pairs.
+
+        Raises
+        ------
+        ValueError
+            If any level is not positive and finite.
+        """
         out = cls(name)
         for d, x in pairs:
             out.add(d, x)
@@ -72,12 +79,20 @@ class CPIFixings:
         return out
 
     def add(self, month: DateLike, level: float) -> None:
+        """Record the index level for the month containing ``month``.
+
+        Raises
+        ------
+        ValueError
+            If the level is not positive and finite.
+        """
         x = float(level)
         if not (math.isfinite(x) and x > 0):
             raise ValueError("index levels must be positive and finite")
         self.levels[month_start(month)] = x
 
     def get(self, month: DateLike) -> Optional[float]:
+        """The level published for the month containing ``month``, or ``None``."""
         return self.levels.get(month_start(month))
 
     def __getitem__(self, month: DateLike) -> float:

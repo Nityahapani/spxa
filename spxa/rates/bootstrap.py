@@ -55,6 +55,7 @@ class BootstrapResult:
 
     @property
     def max_residual(self) -> float:
+        """Largest absolute quote residual; 0 if there are none."""
         return float(np.max(np.abs(self.residuals))) if self.residuals.size else 0.0
 
     @property
@@ -268,6 +269,7 @@ class GlobalFitResult:
 
     @property
     def max_residual(self) -> float:
+        """Largest absolute quote residual at the solution."""
         return float(np.max(np.abs(self.residuals)))
 
 

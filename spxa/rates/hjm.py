@@ -102,6 +102,26 @@ class GaussianHJM:
         return total
 
     def zcb_option(self, T: float, S: float, K: Any, option: str = "call") -> Any:
+        """Zero-coupon bond option: Black's formula on the forward bond P(0, S)/P(0, T).
+
+        The volatility is the square root of the model's forward-bond variance over [0, T].
+
+        Raises
+        ------
+        ValueError
+            If not 0 < T < S.
+
+        Parameters
+        ----------
+        T :
+            Option expiry (years).
+        S :
+            Bond maturity, with S > T.
+        K :
+            Strike, as a price per unit face.
+        option :
+            ``"call"`` or ``"put"``.
+        """
         from spxa.market.black import black_price
 
         if not 0 < T < S:
@@ -131,6 +151,19 @@ class GaussianHJM:
         return float(c.notional * crv.discount(p) * und)
 
     def cap(self, cap: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a cap or floor: the sum of :meth:`caplet` over its caplets.
+
+        Parameters
+        ----------
+        cap :
+            A :class:`~spxa.rates.CapFloor`.
+        projection :
+            Curve projecting the index; defaults to the model curve.
+
+        Returns
+        -------
+        float
+        """
         return float(sum(self.caplet(c, projection) for c in cap.caplets))
 
     @classmethod

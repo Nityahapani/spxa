@@ -59,6 +59,19 @@ def step_covariance(model: G2PP, h: float) -> np.ndarray:
 
 @dataclass(frozen=True)
 class G2PPPaths:
+    """Simulated G2++ factor paths.
+
+    Attributes
+    ----------
+    model : G2PP
+    times : np.ndarray
+        The simulated times.
+    x, y : np.ndarray
+        The two factors, shape (n_times, n_paths).
+    discount : np.ndarray
+        Pathwise discount factors to each time.
+    """
+
     model: G2PP
     times: np.ndarray
     x: np.ndarray
@@ -72,12 +85,37 @@ class G2PPPaths:
         return i
 
     def zero_bond(self, t: float, T: Any) -> np.ndarray:
+        """Pathwise zero-coupon bond P(t, T) from the factors at ``t``.
+
+        For an array ``T`` the result has shape (n_paths, len(T)).
+
+        Raises
+        ------
+        KeyError
+            If ``t`` was not simulated.
+        """
         i = self._row(t)
         TT = np.asarray(T, float)
         x, y = (self.x[i], self.y[i]) if TT.ndim == 0 else (self.x[i][:, None], self.y[i][:, None])
         return np.asarray(self.model.discount_bond(t, TT, x, y), float)
 
     def price(self, payoff: np.ndarray, t: float) -> tuple[float, float]:
+        """Monte Carlo price of ``payoff`` paid at ``t``.
+
+        Returns the mean of the deflated payoff and its standard error.
+
+        Parameters
+        ----------
+        payoff :
+            Payoff on each path, shape (n_paths,).
+        t :
+            A recorded time.
+
+        Returns
+        -------
+        tuple of float
+            ``(mean, standard_error)``, where the standard error is ``std(ddof=1) / sqrt(n_paths)``.
+        """
         v = self.discount[self._row(t)] * payoff
         return float(v.mean()), float(v.std(ddof=1) / np.sqrt(v.size))
 

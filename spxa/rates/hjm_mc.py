@@ -30,6 +30,20 @@ __all__ = ["HJMPaths", "hjm_paths"]
 
 @dataclass(frozen=True)
 class HJMPaths:
+    """Simulated Gaussian HJM paths of deflated bond prices on stored maturities.
+
+    Attributes
+    ----------
+    model : GaussianHJM
+    maturities : np.ndarray
+        The bond maturities that were simulated.
+    record : np.ndarray
+        The recorded times (on the simulation grid).
+    Z : np.ndarray
+        Deflated bond prices Z(t, T) = P(t, T)/B(t), shape
+        (n_record, n_stored, n_paths).
+    """
+
     model: GaussianHJM
     maturities: np.ndarray  # stored maturities
     record: np.ndarray  # recorded times (on the grid)
@@ -52,12 +66,39 @@ class HJMPaths:
         return self.Z[self._row(t), self._col(T)]
 
     def deflator(self, t: float) -> np.ndarray:
+        """Pathwise deflator 1/B(t) = Z(t, t).
+
+        ``t`` must be both a recorded time and a stored maturity.
+        """
         return self.deflated(t, t)
 
     def zero_bond(self, t: float, T: float) -> np.ndarray:
+        """Pathwise zero-coupon bond P(t, T) = Z(t, T) / Z(t, t).
+
+        Raises
+        ------
+        ValueError
+            If ``t`` was not recorded, or ``t`` or ``T`` is not a stored maturity.
+        """
         return self.deflated(t, T) / self.deflator(t)
 
     def price(self, payoff: np.ndarray, t: float) -> tuple[float, float]:
+        """Monte Carlo price of ``payoff`` paid at ``t``.
+
+        Returns the mean of the deflated payoff and its standard error.
+
+        Parameters
+        ----------
+        payoff :
+            Payoff on each path, shape (n_paths,).
+        t :
+            A recorded time.
+
+        Returns
+        -------
+        tuple of float
+            ``(mean, standard_error)``, where the standard error is ``std(ddof=1) / sqrt(n_paths)``.
+        """
         v = payoff * self.deflator(t)
         return float(v.mean()), float(v.std(ddof=1) / math.sqrt(v.size))
 
