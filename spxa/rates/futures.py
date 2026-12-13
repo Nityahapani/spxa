@@ -106,6 +106,15 @@ def imm_date(year: int, month: int) -> _dt.date:
 
 
 def is_imm_date(d: DateLike, quarterly: bool = True) -> bool:
+    """Whether ``d`` is an IMM date (the third Wednesday of its month).
+
+    Parameters
+    ----------
+    d :
+        Date to test.
+    quarterly :
+        Also require a March, June, September or December month.
+    """
     d = to_date(d)
     return d == imm_date(d.year, d.month) and (not quarterly or d.month in _QUARTERLY)
 
@@ -191,25 +200,50 @@ class RateFuture:
     def from_imm(
         cls, index: IborIndex, imm: DateLike, price: float, convexity: Optional[float] = None
     ) -> "RateFuture":
+        """Contract starting on IMM date ``imm`` and ending one index tenor later.
+
+        Parameters
+        ----------
+        index :
+            The term-rate index; it sets the end date and the day count.
+        imm :
+            Start (IMM) date.
+        price :
+            Quoted price, 100 (1 - rate).
+        convexity :
+            Fixed convexity adjustment; ``None`` uses the Hull–White adjustment.
+        """
         start = to_date(imm)
         return cls(start, index.maturity_date(start), price, index, index.day_count, convexity)
 
     @property
     def rate(self) -> float:
+        """Futures rate implied by the quoted price, 1 - price/100."""
         return 1.0 - self.price / 100.0
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the underlying period."""
         dc = self.index.dc if self.index is not None else DayCount(self.day_count)
         return dc.year_fraction(self.start, self.end)
 
     @property
     def maturity(self) -> _dt.date:
+        """End of the underlying rate period."""
         return self.end
 
     def forward_rate(
         self, projection: YieldCurve, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Underlying forward rate: the published fixing if available, otherwise (P(s)/P(e) - 1)/τ.
+
+        Parameters
+        ----------
+        projection :
+            Curve projecting the index.
+        fixings :
+            Published fixings; only consulted when the contract has an index.
+        """
         if self.index is not None and fixings is not None:
             f = fixings.get(self.index.fixing_date(self.start))
             if f is not None:
@@ -238,6 +272,16 @@ class RateFuture:
         return self.forward_rate(projection) + self.convexity_adjustment(projection, a, sigma)
 
     def implied_price(self, projection: YieldCurve, a: float = 0.0, sigma: float = 0.0) -> float:
+        """Model price 100 (1 - futures rate), with futures rate = forward + convexity.
+
+        Parameters
+        ----------
+        projection :
+            Curve projecting the index.
+        a, sigma :
+            Hull–White parameters for the convexity adjustment (ignored if the contract
+            carries a fixed ``convexity``).
+        """
         return 100.0 * (1.0 - self.implied_rate(projection, a, sigma))
 
     def convexity_adjusted_forward(
@@ -377,14 +421,17 @@ class OvernightFuture:
 
     @property
     def rate(self) -> float:
+        """Futures rate implied by the quoted price, 1 - price/100."""
         return 1.0 - self.price / 100.0
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the reference period under the index day count."""
         return self.index.dc.year_fraction(self.start, self.end)
 
     @property
     def maturity(self) -> _dt.date:
+        """End of the reference period."""
         return self.end
 
     def forward_rate(
@@ -460,4 +507,15 @@ class OvernightFuture:
         sigma: float = 0.0,
         fixings: Optional[FixingHistory] = None,
     ) -> float:
+        """Model price 100 (1 - futures rate), with futures rate = forward + convexity.
+
+        Parameters
+        ----------
+        projection :
+            Curve projecting the overnight index.
+        a, sigma :
+            Hull–White parameters for the convexity adjustment.
+        fixings :
+            Published overnight fixings, for a period that has started.
+        """
         return 100.0 * (1.0 - self.implied_rate(projection, a, sigma, fixings))

@@ -43,6 +43,7 @@ class ModelCashflows:
     amounts: np.ndarray
 
     def pv(self, discount: YieldCurve) -> float:
+        """PV on ``discount``, Σ amounts_i P(times_i)."""
         return float(np.dot(self.amounts, discount.discount(self.times)))
 
     def value(self, model: Any, t: float, x: Any) -> Any:
