@@ -23,10 +23,42 @@ class DifferentiableGBM(DifferentiableSDE):
         super().__init__(state_dim=1, noise_dim=1, has_jumps=False)
 
     def drift(self, t: Any, x: Any, params: Dict[str, Any]) -> Any:
+        """Drift μ S (default mu = 0.05).
+
+        Parameters
+        ----------
+        t :
+            Current time (unused by this time-homogeneous model).
+        x :
+            State, shape (batch, 1).
+        params :
+            Model parameters; missing keys take the defaults stated above.
+
+        Returns
+        -------
+        Array
+            Same shape as ``x``.
+        """
         mu = params.get("mu", 0.05)
         return mu * x
 
     def diffusion(self, t: Any, x: Any, params: Dict[str, Any]) -> Any:
+        """Diffusion σ S (default sigma = 0.2).
+
+        Parameters
+        ----------
+        t :
+            Current time (unused by this time-homogeneous model).
+        x :
+            State, shape (batch, 1).
+        params :
+            Model parameters; missing keys take the defaults stated above.
+
+        Returns
+        -------
+        Array
+            Same shape as ``x``.
+        """
         sigma = params.get("sigma", 0.20)
         return sigma * x
 

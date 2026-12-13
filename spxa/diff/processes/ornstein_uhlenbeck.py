@@ -23,11 +23,43 @@ class DifferentiableOU(DifferentiableSDE):
         super().__init__(state_dim=1, noise_dim=1, has_jumps=False)
 
     def drift(self, t: Any, x: Any, params: Dict[str, Any]) -> Any:
+        """Drift θ(μ - X) (defaults theta = 1, mu = 0).
+
+        Parameters
+        ----------
+        t :
+            Current time (unused by this time-homogeneous model).
+        x :
+            State, shape (batch, 1).
+        params :
+            Model parameters; missing keys take the defaults stated above.
+
+        Returns
+        -------
+        Array
+            Same shape as ``x``.
+        """
         theta = params.get("theta", 1.0)
         mu = params.get("mu", 0.0)
         return theta * (mu - x)
 
     def diffusion(self, t: Any, x: Any, params: Dict[str, Any]) -> Any:
+        """Constant diffusion σ (default sigma = 0.3).
+
+        Parameters
+        ----------
+        t :
+            Current time (unused by this time-homogeneous model).
+        x :
+            State, shape (batch, 1).
+        params :
+            Model parameters; missing keys take the defaults stated above.
+
+        Returns
+        -------
+        Array
+            Same shape as ``x``.
+        """
         sigma = params.get("sigma", 0.3)
         return jnp.full_like(x, sigma)
 
