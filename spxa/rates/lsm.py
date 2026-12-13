@@ -78,6 +78,7 @@ class ExerciseProblem:
 
     @property
     def m(self) -> int:
+        """Number of exercise dates."""
         return int(np.asarray(self.times).size)
 
     def simulate(
@@ -114,6 +115,7 @@ class LSMPolicy:
     coefficients: tuple[np.ndarray, ...]
 
     def continuation(self, k: int, X: np.ndarray) -> np.ndarray:
+        """Regressed continuation value at date ``k``, basis(k, X) @ coefficients[k]."""
         return self.problem.basis(k, X) @ self.coefficients[k]
 
     def exercise(self, k: int, X: np.ndarray, g: np.ndarray) -> np.ndarray:
@@ -138,6 +140,20 @@ class LSMPolicy:
 
 @dataclass(frozen=True)
 class LSMResult:
+    """Result of :func:`lsm`.
+
+    Attributes
+    ----------
+    price : float
+        Value of the fitted policy on independent paths, a low-biased estimate.
+    stderr : float
+        Its standard error.
+    policy : LSMPolicy
+        The fitted exercise rule.
+    in_sample : float
+        Value on the training paths, which is typically biased high.
+    """
+
     price: float
     stderr: float
     policy: LSMPolicy
@@ -213,10 +229,12 @@ class DualBound:
 
     @property
     def gap(self) -> float:
+        """Upper bound minus lower bound."""
         return self.upper - self.lower
 
     @property
     def midpoint(self) -> float:
+        """Mean of the upper and lower bounds, a point estimate."""
         return 0.5 * (self.upper + self.lower)
 
 

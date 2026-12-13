@@ -61,6 +61,11 @@ class HullWhitePDE:
         return LinearPDE1D(diffusion=diffusion, convection=convection, reaction=reaction)
 
     def grid(self, T: float) -> Grid1D:
+        """Uniform x grid for maturity ``T``: ±n_sd standard deviations of x.
+
+        The standard deviation is sqrt(y(T)), floored at sqrt(0.01 y(1)) so short maturities
+        still get a usable grid.
+        """
         half = self.n_sd * np.sqrt(max(self.model.y(T), self.model.y(1.0) * 1e-2))
         return Grid1D.uniform(-half, half, self.n_space)
 
@@ -100,15 +105,37 @@ class HullWhitePDE:
         return grid, np.asarray(res.values, float)
 
     def value(self, payoff: Callable[[np.ndarray], np.ndarray], T: float, **kw: Any) -> float:
+        """Value at t = 0, x = 0 of a claim paying ``payoff(x)`` at ``T``.
+
+        x = 0 is the middle node, since ``n_space`` is forced odd. Keyword arguments go to
+        :meth:`solve` (Bermudan ``exercise`` dates, ``american`` exercise and the LCP
+        options).
+        """
         grid, v = self.solve(payoff, T, **kw)
         return float(v[self.n_space // 2])
 
     def zero_bond(self, T: float) -> float:
+        """Zero-coupon bond price P(0, T) from the PDE (unit payoff)."""
         return self.value(lambda x: np.ones_like(x), T)
 
     def zcb_option(
         self, T: float, S: float, K: float, option: str = "call", american: bool = False
     ) -> float:
+        """Option on a zero-coupon bond by finite differences, European or American.
+
+        Parameters
+        ----------
+        T :
+            Option expiry.
+        S :
+            Bond maturity.
+        K :
+            Strike.
+        option :
+            ``"call"`` or ``"put"``.
+        american :
+            Allow exercise at any time up to ``T``.
+        """
         eta = 1.0 if option == "call" else -1.0
         m = self.model
 

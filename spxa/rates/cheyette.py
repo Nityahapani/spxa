@@ -60,9 +60,11 @@ class Cheyette:
         return self.sigma[k]
 
     def local_vol(self, t: Any, x: Any) -> Any:
+        """Local volatility σ_r(t, x) = max(σ(t) + β x, 0)."""
         return np.maximum(self.sigma_at(t) + self.beta * np.asarray(x, float), 0.0)
 
     def G(self, t: Any, T: Any) -> Any:
+        """G(t, T) = (1 - e^(-κ(T - t))) / κ, the bond-factor loading."""
         return -np.expm1(-self.kappa * (np.asarray(T, float) - np.asarray(t, float))) / self.kappa
 
     def discount_bond(self, t: float, T: Any, x: Any, y: Any) -> Any:
@@ -73,6 +75,7 @@ class Cheyette:
         return ratio * np.exp(-g * np.asarray(x, float) - 0.5 * g * g * np.asarray(y, float))
 
     def short_rate(self, t: float, x: Any) -> Any:
+        """Short rate r = f(0, t) + x."""
         return self.curve.instantaneous_forward(t) + np.asarray(x, float)
 
     def ybar(self, t: float) -> float:
@@ -80,6 +83,13 @@ class Cheyette:
         return float(self._hw.y(t))
 
     def to_hull_white(self) -> HullWhite:
+        """The equivalent Hull–White model; valid only for β = 0.
+
+        Raises
+        ------
+        ValueError
+            If ``beta != 0``.
+        """
         if self.beta != 0.0:
             raise ValueError("only the beta = 0 Cheyette model is Hull-White")
         return self._hw

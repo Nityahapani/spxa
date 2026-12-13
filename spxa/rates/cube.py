@@ -69,6 +69,20 @@ class SwaptionCube:
     def vol(
         self, expiry: float, tenor: float, K: Any, F: float, vol_type: str = "lognormal"
     ) -> Any:
+        """Implied volatility from the SABR smile at (expiry, tenor).
+
+        Parameters
+        ----------
+        expiry, tenor :
+            Swaption expiry and underlying tenor (years); the SABR parameters come from
+            :meth:`sabr`.
+        K :
+            Strike(s).
+        F :
+            Forward swap rate.
+        vol_type :
+            ``"lognormal"`` (Black) or ``"normal"`` (Bachelier).
+        """
         m = self.sabr(expiry, tenor)
         return m.normal_vol(F, K, expiry) if vol_type == "normal" else m.lognormal_vol(F, K, expiry)
 

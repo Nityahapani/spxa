@@ -36,6 +36,13 @@ class JYPaths:
     real_rate: np.ndarray
 
     def column(self, t: float) -> int:
+        """Index of recorded time ``t`` in ``times``.
+
+        Raises
+        ------
+        KeyError
+            If ``t`` was not recorded.
+        """
         k = int(np.argmin(np.abs(self.times - t)))
         if abs(self.times[k] - t) > 1e-10:
             raise KeyError(f"time {t} was not recorded")

@@ -59,6 +59,20 @@ def fit_abcd(
 
 @dataclass(frozen=True)
 class LMMCalibration:
+    """Result of the LMM calibration: caplets exactly, then correlation to swaptions.
+
+    Attributes
+    ----------
+    model : LiborMarketModel
+        The calibrated model.
+    beta, rho_inf : float
+        Fitted parameters of :func:`rebonato_correlation`.
+    swaption_vols : np.ndarray
+        Model swaption volatilities.
+    targets : np.ndarray
+        The market volatilities they were fitted to.
+    """
+
     model: LiborMarketModel
     beta: float
     rho_inf: float
@@ -67,6 +81,7 @@ class LMMCalibration:
 
     @property
     def max_swaption_error(self) -> float:
+        """Largest absolute swaption volatility error."""
         return float(np.abs(self.swaption_vols - self.targets).max())
 
 

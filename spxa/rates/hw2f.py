@@ -50,6 +50,14 @@ class HullWhite2F:
             raise ValueError("a_bar and b_bar must differ")
 
     def to_g2pp(self, curve: YieldCurve) -> G2PP:
+        """The equivalent G2++ model on ``curve``.
+
+        Uses the mapping in the module docstring; requires a_bar ≠ b_bar.
+
+        References
+        ----------
+        Brigo, D. & Mercurio, F. Interest Rate Models - Theory and Practice. Springer, §4.2.5.
+        """
         s4 = self.sigma2 / (self.a_bar - self.b_bar)
         sigma = float(np.sqrt(self.sigma1**2 + s4**2 - 2 * self.rho_bar * self.sigma1 * s4))
         rho = float(np.sign(s4) * (self.rho_bar * self.sigma1 - s4) / sigma)
@@ -57,6 +65,7 @@ class HullWhite2F:
 
     @classmethod
     def from_g2pp(cls, model: G2PP) -> "HullWhite2F":
+        """The Hull–White two-factor parameters of a G2++ model (the inverse of :meth:`to_g2pp`)."""
         sgn = float(np.sign(model.a - model.b))
         s4 = sgn * model.eta
         # sigma1 dZ1 = sigma dW1 + s4 dZ2, with dZ2 = sign(s4) dW2

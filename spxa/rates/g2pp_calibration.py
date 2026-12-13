@@ -28,6 +28,23 @@ __all__ = ["G2PPCalibration", "calibrate_g2pp"]
 
 @dataclass(frozen=True)
 class G2PPCalibration:
+    """Result of the G2++ calibration.
+
+    Attributes
+    ----------
+    model :
+        The calibrated model.
+    prices : np.ndarray
+        Model prices of the calibration instruments.
+    targets : np.ndarray
+        The market prices they were fitted to.
+
+    Attributes
+    ----------
+    nfev : int
+        Number of objective evaluations.
+    """
+
     model: G2PP
     prices: np.ndarray
     targets: np.ndarray
@@ -35,6 +52,7 @@ class G2PPCalibration:
 
     @property
     def max_relative_error(self) -> float:
+        """Largest calibration error, max |price / target - 1| over the instruments."""
         return float(np.max(np.abs(self.prices / self.targets - 1)))
 
 
