@@ -41,6 +41,7 @@ class ArchimedeanCopula(Copula):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """``{'theta': theta}``."""
         return {"theta": self.theta}
 
     def spearman_rho(self) -> float:
@@ -83,6 +84,18 @@ class ClaytonCopula(ArchimedeanCopula):
         super().__init__(theta=theta, dim=dim)
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Clayton CDF C(u) = (sum_i u_i^(-θ) - d + 1)^(-1/θ), valid in any dimension.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+
+        Returns
+        -------
+        float or np.ndarray
+            CDF values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -95,6 +108,16 @@ class ClaytonCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Clayton density.
+
+        c(u_1, u_2) = (1 + θ) (u_1 u_2)^(-(1+θ)) (u_1^(-θ) + u_2^(-θ) - 1)^(-(2 + 1/θ)).
+        Raises ``NotImplementedError`` when ``dim != 2``.
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         if self.dim != 2:
             raise NotImplementedError("Clayton PDF currently implemented for dim=2.")
         u_arr = np.asarray(u, dtype=float)
@@ -117,13 +140,35 @@ class ClaytonCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def kendall_tau(self) -> float:
+        """Kendall's tau in closed form, τ = θ / (θ + 2)."""
         return float(self.theta / (self.theta + 2.0))
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Lower tail dependence only: (2^(-1/θ), 0).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         lambda_l = float(2.0 ** (-1.0 / self.theta))
         return lambda_l, 0.0
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Closed-form C_{2|1}(u2 | u1) = u1^(-(1+θ)) (u1^(-θ) + u2^(-θ) - 1)^(-(1 + 1/θ)).
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0)
         u2_arr = np.clip(np.asarray(u2, dtype=float), 1e-15, 1.0)
         th = self.theta
@@ -136,6 +181,22 @@ class ClaytonCopula(ArchimedeanCopula):
     def inverse_conditional_cdf(
         self, p: ArrayLike, u1: ArrayLike, tol: float = 1e-7
     ) -> Union[float, np.ndarray]:
+        """Closed-form inverse u2 = [(p^(-θ/(1+θ)) - 1) u1^(-θ) + 1]^(-1/θ).
+
+        Parameters
+        ----------
+        p :
+            Probabilities in [0, 1].
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``p``.
+        tol :
+            Unused; the inverse is in closed form. Kept for the base-class signature.
+
+        Returns
+        -------
+        float or np.ndarray
+            u2 with C_{2|1}(u2 | u1) = p.
+        """
         p_arr = np.clip(np.asarray(p, dtype=float), 1e-15, 1.0)
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0)
         th = self.theta
@@ -146,6 +207,21 @@ class ClaytonCopula(ArchimedeanCopula):
         return float(res) if np.isscalar(p) and np.isscalar(u1) else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw bivariate Clayton pairs by conditional inversion.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2): u1 is uniform and u2 = C_{2|1}^{-1}(w | u1) for an independent uniform w
+            (conditional inversion). The draw is bivariate even when ``dim > 2``.
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
@@ -177,6 +253,18 @@ class GumbelCopula(ArchimedeanCopula):
         super().__init__(theta=theta, dim=dim)
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Gumbel CDF C(u) = exp(-(sum_i (-ln u_i)^θ)^(1/θ)), valid in any dimension.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+
+        Returns
+        -------
+        float or np.ndarray
+            CDF values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -189,6 +277,17 @@ class GumbelCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Gumbel density.
+
+        With x = -ln u_1, y = -ln u_2 and A = x^θ + y^θ,
+        c = C (xy)^(θ-1) (A^(1/θ) + θ - 1) / (u_1 u_2 A^(2 - 1/θ)); θ = 1 gives 1.
+        Raises ``NotImplementedError`` when ``dim != 2``.
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         if self.dim != 2:
             raise NotImplementedError("Gumbel PDF currently implemented for dim=2.")
         u_arr = np.asarray(u, dtype=float)
@@ -216,13 +315,37 @@ class GumbelCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def kendall_tau(self) -> float:
+        """Kendall's tau in closed form, τ = 1 - 1/θ."""
         return float(1.0 - 1.0 / self.theta)
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Upper tail dependence only: (0, 2 - 2^(1/θ)).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         lambda_u = float(2.0 - 2.0 ** (1.0 / self.theta))
         return 0.0, lambda_u
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Closed-form conditional CDF C_{2|1}(u2 | u1).
+
+        C_{2|1} = (C / u1) x^(θ-1) A^(1/θ - 1), with x = -ln u1, y = -ln u2, A = x^θ + y^θ.
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0 - 1e-15)
         u2_arr = np.clip(np.asarray(u2, dtype=float), 1e-15, 1.0 - 1e-15)
         th = self.theta
@@ -239,6 +362,28 @@ class GumbelCopula(ArchimedeanCopula):
         return float(res) if np.isscalar(u2) and np.isscalar(u1) else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw bivariate Gumbel pairs by the Marshall–Olkin stable-mixture algorithm.
+
+        S is positive stable with index α = 1/θ, and U_i = exp(-(E_i / S)^α) for independent
+        standard exponentials E_i. θ = 1 returns independent uniforms of shape (n, dim).
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2) when θ > 1.
+
+        References
+        ----------
+        Marshall, A. W. & Olkin, I. (1988). Families of multivariate distributions.
+        Journal of the American Statistical Association, 83(403), 834-841.
+        """
         if rng is None:
             rng = np.random.default_rng()
         if abs(self.theta - 1.0) < 1e-8:
@@ -285,6 +430,16 @@ class FrankCopula(ArchimedeanCopula):
         super().__init__(theta=theta, dim=dim)
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Frank CDF.
+
+        C(u_1, u_2) = -(1/θ) ln(1 + (e^(-θu_1) - 1)(e^(-θu_2) - 1) / (e^(-θ) - 1)),
+        evaluated with ``expm1``/``log1p``. Only the first two columns are used.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -300,6 +455,16 @@ class FrankCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Frank density.
+
+        c = -θ (e^(-θ) - 1) e^(-θ(u_1 + u_2)) / D^2, where
+        D = (e^(-θ) - 1) + (e^(-θu_1) - 1)(e^(-θu_2) - 1).
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -315,6 +480,11 @@ class FrankCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def kendall_tau(self) -> float:
+        """Kendall's tau, τ = 1 - (4/θ)(1 - D_1(θ)).
+
+        D_1(θ) = (1/θ) ∫_0^θ t / (e^t - 1) dt is the Debye function, computed by quadrature.
+        Valid for both signs of θ.
+        """
         th = self.theta
         # Debye function D_1(theta) = 1/theta * int_0^theta t/(e^t - 1) dt
         d1, _ = integrate.quad(lambda t: t / np.expm1(t), 0.0, th)
@@ -322,9 +492,32 @@ class FrankCopula(ArchimedeanCopula):
         return float(1.0 - (4.0 / th) * (1.0 - d1))
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """No tail dependence: (0, 0).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         return 0.0, 0.0
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Closed-form conditional CDF C_{2|1}(u2 | u1).
+
+        C_{2|1} = e^(-θu1)(e^(-θu2) - 1) / D, D = (e^(-θ) - 1) + (e^(-θu1) - 1)(e^(-θu2) - 1).
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0)
         u2_arr = np.clip(np.asarray(u2, dtype=float), 1e-15, 1.0)
         th = self.theta
@@ -338,6 +531,24 @@ class FrankCopula(ArchimedeanCopula):
     def inverse_conditional_cdf(
         self, p: ArrayLike, u1: ArrayLike, tol: float = 1e-7
     ) -> Union[float, np.ndarray]:
+        """Closed-form inverse conditional CDF.
+
+        u2 = -(1/θ) ln(1 + p (e^(-θ) - 1) / (e^(-θu1) + p (1 - e^(-θu1)))).
+
+        Parameters
+        ----------
+        p :
+            Probabilities in [0, 1].
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``p``.
+        tol :
+            Unused; the inverse is in closed form. Kept for the base-class signature.
+
+        Returns
+        -------
+        float or np.ndarray
+            u2 with C_{2|1}(u2 | u1) = p.
+        """
         p_arr = np.clip(np.asarray(p, dtype=float), 1e-15, 1.0 - 1e-15)
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0 - 1e-15)
         th = self.theta
@@ -356,6 +567,21 @@ class FrankCopula(ArchimedeanCopula):
         )
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw bivariate Frank pairs by conditional inversion.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2): u1 is uniform and u2 = C_{2|1}^{-1}(w | u1) for an independent uniform w
+            (conditional inversion). The draw is bivariate even when ``dim > 2``.
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
@@ -383,6 +609,15 @@ class JoeCopula(ArchimedeanCopula):
         super().__init__(theta=theta, dim=dim)
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Joe CDF C = 1 - (a + b - ab)^(1/θ), a = (1 - u_1)^θ, b = (1 - u_2)^θ.
+
+        Only the first two columns are used.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -398,6 +633,16 @@ class JoeCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate Joe density.
+
+        c = S^(1/θ - 2) ab (θ - 1 + S) / ((1 - u_1)(1 - u_2)), with a = (1 - u_1)^θ,
+        b = (1 - u_2)^θ and S = a + b - ab.
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -420,6 +665,16 @@ class JoeCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def kendall_tau(self) -> float:
+        """Kendall's tau from the Archimedean formula τ = 1 + 4 ∫_0^1 ψ(t) / ψ'(t) dt.
+
+        The integral is evaluated by quadrature on [1e-7, 1 - 1e-7].
+
+        References
+        ----------
+        Genest, C. & MacKay, J. (1986). The joy of copulas: bivariate distributions with uniform
+        marginals. The American Statistician, 40(4), 280-283.
+        """
+
         # Universal Archimedean formula: \tau = 1 + 4 \int_0^1 \frac{\psi(t)}{\psi'(t)} dt
         def integrand(t: float) -> float:
             psi = -np.log(1.0 - (1.0 - t) ** self.theta)
@@ -432,10 +687,35 @@ class JoeCopula(ArchimedeanCopula):
         return float(np.clip(1.0 + 4.0 * val, -1.0, 1.0))
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Upper tail dependence only: (0, 2 - 2^(1/θ)).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         lambda_u = float(2.0 - 2.0 ** (1.0 / self.theta))
         return 0.0, lambda_u
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw bivariate Joe pairs by conditional inversion.
+
+        The conditional CDF and its inverse come from the numerical defaults of ``Copula``
+        (finite differences and root finding), so this is slower than the closed-form samplers.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2): u1 is uniform and u2 = C_{2|1}^{-1}(w | u1) for an independent uniform w
+            (conditional inversion). The draw is bivariate even when ``dim > 2``.
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
@@ -462,6 +742,15 @@ class AliMikhailHaqCopula(ArchimedeanCopula):
         super().__init__(theta=theta, dim=dim)
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate AMH CDF C = u_1 u_2 / (1 - θ(1 - u_1)(1 - u_2)).
+
+        Only the first two columns are used.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -474,6 +763,15 @@ class AliMikhailHaqCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Bivariate AMH density.
+
+        c = [1 - θ + 2θ u_1 u_2 + θ^2 (1 - u_1)(1 - u_2) u_1 u_2] / (1 - θ(1 - u_1)(1 - u_2))^3.
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -489,6 +787,11 @@ class AliMikhailHaqCopula(ArchimedeanCopula):
         return float(res[0]) if is_1d else res
 
     def kendall_tau(self) -> float:
+        """Kendall's tau in closed form.
+
+        τ = (3θ - 2)/(3θ) - 2(1 - θ)^2 ln(1 - θ) / (3θ^2), with τ = 0 at θ = 0. The range is
+        about [-0.18, 1/3], so AMH only models weak dependence.
+        """
         th = self.theta
         if abs(th) < 1e-8:
             return 0.0
@@ -497,9 +800,33 @@ class AliMikhailHaqCopula(ArchimedeanCopula):
         return float(term1 - term2)
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """No tail dependence: (0, 0).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         return 0.0, 0.0
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw bivariate AMH pairs by conditional inversion.
+
+        The conditional CDF and its inverse come from the numerical defaults of ``Copula``.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2): u1 is uniform and u2 = C_{2|1}^{-1}(w | u1) for an independent uniform w
+            (conditional inversion). The draw is bivariate even when ``dim > 2``.
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
