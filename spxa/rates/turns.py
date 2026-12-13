@@ -76,6 +76,15 @@ class SpreadAdjustedCurve(YieldCurve):
         return np.asarray(self.base.discount(t), float) * np.exp(-self.log_adjustment(t))
 
     def instantaneous_forward(self, t: Any, h: float = 1e-5) -> Any:
+        """Base instantaneous forward plus every spread whose [start, end) contains ``t``.
+
+        Parameters
+        ----------
+        t :
+            Time(s) in years.
+        h :
+            Finite-difference step passed to the base curve.
+        """
         tt, scalar = self._eval(t)
         base = np.asarray(self.base.instantaneous_forward(tt, h), float)
         inside = (tt[..., None] >= self._a) & (tt[..., None] < self._b) if self.spreads else None

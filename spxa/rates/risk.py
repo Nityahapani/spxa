@@ -108,6 +108,7 @@ class NodeRisk:
     deltas: np.ndarray
 
     def for_curve(self, name: str) -> np.ndarray:
+        """Deltas for the nodes of curve ``name``, in node order."""
         return np.array([d for (n, _), d in zip(self.nodes, self.deltas) if n == name])
 
 
@@ -129,6 +130,7 @@ class QuoteRisk:
         return float(np.sum(self.deltas))
 
     def table(self) -> str:
+        """Text table of the per-basis-point risk by helper and pillar."""
         rows = [f"{'helper':<22}{'pillar':>12}{'per bp':>16}"]
         for h, d in zip(self.helpers, self.per_bp):
             rows.append(f"{type(h).__name__:<22}{h.pillar.isoformat():>12}{d:16.6e}")
@@ -282,10 +284,12 @@ class KeyRateRisk:
 
     @property
     def per_bp(self) -> np.ndarray:
+        """Deltas per 1 bp zero-rate move."""
         return 1e-4 * self.deltas
 
     @property
     def total(self) -> float:
+        """Sum of the key-rate deltas, per unit zero-rate move."""
         return float(np.sum(self.deltas))
 
 
@@ -326,6 +330,7 @@ class HedgeResult:
 
     @property
     def residual_norm(self) -> float:
+        """Euclidean norm of the risk left after hedging."""
         return float(np.linalg.norm(self.residual))
 
 
@@ -415,10 +420,12 @@ class PnLExplain:
 
     @property
     def explained(self) -> float:
+        """P&L explained by the expansion: first- plus second-order terms."""
         return self.first_order + self.second_order
 
     @property
     def unexplained(self) -> float:
+        """Full revaluation P&L minus the explained part."""
         return self.full - self.explained
 
 

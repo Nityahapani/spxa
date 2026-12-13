@@ -87,6 +87,24 @@ def bump_locality(
 
 @dataclass(frozen=True)
 class SchemeDiagnostics:
+    """One row of :func:`compare_schemes`.
+
+    Attributes
+    ----------
+    scheme : str
+        ``repr`` of the interpolation scheme.
+    min_forward : float
+        Smallest instantaneous forward on a fine grid; negative means a scheme produced
+        negative forwards.
+    roughness : float
+        ∫ f'(t)² dt, from :func:`forward_roughness`.
+    locality : int
+        Furthest node interval that moves under a single-node bump, from
+        :func:`bump_locality`.
+    sensitivity : float
+        Largest forward move per unit zero-rate bump.
+    """
+
     scheme: str
     min_forward: float
     roughness: float

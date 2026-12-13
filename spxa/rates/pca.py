@@ -45,6 +45,7 @@ class CurvePCA:
 
     @property
     def explained_ratio(self) -> np.ndarray:
+        """Fraction of the total variance explained by each component."""
         return self.variances / self.total_variance
 
     @property
