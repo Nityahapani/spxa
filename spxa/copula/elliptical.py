@@ -89,11 +89,22 @@ class GaussianCopula(Copula):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """``{'rho': rho}`` when bivariate, otherwise ``{'corr_matrix': R}``."""
         if self.dim == 2:
             return {"rho": self.rho}
         return {"corr_matrix": self.corr_matrix}
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Gaussian copula CDF Φ_R(Φ^{-1}(u_1), ..., Φ^{-1}(u_d)).
+
+        Uses SciPy's multivariate normal CDF (numerical integration); for d > 2 rows are
+        evaluated one at a time.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -118,6 +129,13 @@ class GaussianCopula(Copula):
         return float(res) if is_1d else np.asarray(res, dtype=float)
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Gaussian copula density det(R)^(-1/2) exp(-z'(R^{-1} - I)z / 2), z = Φ^{-1}(u).
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -135,6 +153,20 @@ class GaussianCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw Φ(Lz) for standard normal z and the Cholesky factor L of R.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, dim) with uniform margins.
+        """
         if rng is None:
             rng = np.random.default_rng()
         z_indep = rng.standard_normal(size=(n, self.dim))
@@ -142,24 +174,57 @@ class GaussianCopula(Copula):
         return stats.norm.cdf(z_corr)
 
     def kendall_tau(self) -> Union[float, np.ndarray]:
+        """Kendall's tau, τ = (2/π) arcsin ρ.
+
+        A float if bivariate, otherwise the matrix of pairwise values.
+        """
         if self.dim == 2:
             return float(2.0 / np.pi * np.arcsin(self.rho))
         tau_mat = 2.0 / np.pi * np.arcsin(self._corr_matrix)
         return tau_mat
 
     def spearman_rho(self) -> Union[float, np.ndarray]:
+        """Spearman's rho, (6/π) arcsin(ρ/2).
+
+        A float if bivariate, otherwise the matrix of pairwise values.
+        """
         if self.dim == 2:
             return float(6.0 / np.pi * np.arcsin(self.rho / 2.0))
         rho_mat = 6.0 / np.pi * np.arcsin(self._corr_matrix / 2.0)
         return rho_mat
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """No tail dependence: (0, 0) for |ρ| < 1.
+
+        The bivariate limits ρ → 1 and ρ → -1 give (1, 1) and (0, 0).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         # Gaussian copula has asymptotic tail independence for all |rho| < 1
         if self.dim == 2 and abs(self.rho) >= 1.0 - 1e-7:
             return (1.0, 1.0) if self.rho > 0 else (0.0, 0.0)
         return 0.0, 0.0
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Closed-form C_{2|1}(u2 | u1) = Φ((z2 - ρ z1) / sqrt(1 - ρ^2)) for bivariate copulas.
+
+        Falls back to the finite-difference default when ``dim != 2``.
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         if self.dim != 2:
             return super().conditional_cdf(u2, u1)
         u1_arr = np.asarray(u1, dtype=float)
@@ -176,6 +241,24 @@ class GaussianCopula(Copula):
     def inverse_conditional_cdf(
         self, p: ArrayLike, u1: ArrayLike, tol: float = 1e-7
     ) -> Union[float, np.ndarray]:
+        """Closed-form inverse u2 = Φ(ρ z1 + sqrt(1 - ρ^2) Φ^{-1}(p)) for bivariate copulas.
+
+        Falls back to numerical root finding when ``dim != 2``.
+
+        Parameters
+        ----------
+        p :
+            Probabilities in [0, 1].
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``p``.
+        tol :
+            Unused; the inverse is in closed form. Kept for the base-class signature.
+
+        Returns
+        -------
+        float or np.ndarray
+            u2 with C_{2|1}(u2 | u1) = p.
+        """
         if self.dim != 2:
             return super().inverse_conditional_cdf(p, u1, tol=tol)
         p_arr = np.asarray(p, dtype=float)
@@ -229,21 +312,34 @@ class StudentTCopula(Copula):
 
     @property
     def corr_matrix(self) -> np.ndarray:
+        """Correlation (shape) matrix R, returned as a copy."""
         return self._corr_matrix.copy()
 
     @property
     def rho(self) -> float:
+        """Bivariate correlation ρ; raises ``AttributeError`` unless ``dim == 2``."""
         if self.dim != 2:
             raise AttributeError("rho attribute only available for bivariate copulas.")
         return float(self._corr_matrix[0, 1])
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """``{'df': nu, 'rho': rho}`` when bivariate, otherwise ``{'df': nu, 'corr_matrix': R}``."""
         if self.dim == 2:
             return {"df": self.df, "rho": self.rho}
         return {"df": self.df, "corr_matrix": self.corr_matrix}
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Student-t copula CDF t_{ν,R}(t_ν^{-1}(u_1), ..., t_ν^{-1}(u_d)).
+
+        Uses SciPy's multivariate t CDF (randomised quasi-Monte Carlo integration), so
+        values carry a small integration error; for d > 2 rows are evaluated one at a time.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -267,6 +363,17 @@ class StudentTCopula(Copula):
         return float(res) if is_1d else np.asarray(res, dtype=float)
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Student-t copula density in closed form.
+
+        c(u) = K (1 + z'R^{-1}z/ν)^(-(ν+d)/2) / prod_i (1 + z_i^2/ν)^(-(ν+1)/2),
+        with z = t_ν^{-1}(u) and
+        K = Γ((ν+d)/2) Γ(ν/2)^(d-1) / (Γ((ν+1)/2)^d sqrt(det R)).
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -295,6 +402,20 @@ class StudentTCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw t_ν(Lz / sqrt(S/ν)) for standard normal z, Cholesky factor L and S ~ χ²_ν.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, dim) with uniform margins.
+        """
         if rng is None:
             rng = np.random.default_rng()
         # Normal mixture: X ~ N(0, R), S ~ Chi2(df), Y = X / sqrt(S/df)
@@ -305,17 +426,47 @@ class StudentTCopula(Copula):
         return stats.t.cdf(y, df=self.df)
 
     def kendall_tau(self) -> Union[float, np.ndarray]:
+        """Kendall's tau, τ = (2/π) arcsin ρ, exact for every ν (elliptical copulas share it).
+
+        A float if bivariate, otherwise the pairwise matrix.
+
+        References
+        ----------
+        Lindskog, F., McNeil, A. & Schmock, U. (2003). Kendall's tau for elliptical distributions.
+        In Credit Risk: Measurement, Evaluation and Management, 149-156. Physica-Verlag.
+        """
         # Kendall's tau is invariant under monotone transformations and depends only on R
         if self.dim == 2:
             return float(2.0 / np.pi * np.arcsin(self.rho))
         return 2.0 / np.pi * np.arcsin(self._corr_matrix)
 
     def spearman_rho(self) -> Union[float, np.ndarray]:
+        """Approximate Spearman's rho, (6/π) arcsin(ρ/2).
+
+        This is the Gaussian-copula formula. Spearman's rho of the t copula has no closed form
+        and depends on ν; the formula is exact only as ν → ∞ and an approximation for finite ν.
+        A float if bivariate, otherwise the pairwise matrix.
+        """
         if self.dim == 2:
             return float(6.0 / np.pi * np.arcsin(self.rho / 2.0))
         return 6.0 / np.pi * np.arcsin(self._corr_matrix / 2.0)
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Symmetric tail dependence λ_L = λ_U = 2 t_{ν+1}(-sqrt((ν + 1)(1 - ρ)/(1 + ρ))).
+
+        For d > 2 the value is for the first pair (correlation R[0, 1]) only.
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+
+        References
+        ----------
+        Embrechts, P., McNeil, A. & Straumann, D. (2002). Correlation and dependence in risk
+        management: properties and pitfalls. In Risk Management: Value at Risk and Beyond,
+        176-223. Cambridge University Press.
+        """
         if self.dim == 2:
             rho = self.rho
             if rho <= -1.0 + 1e-7:
@@ -333,6 +484,23 @@ class StudentTCopula(Copula):
         return l_val, l_val
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Closed-form bivariate C_{2|1}(u2 | u1) = t_{ν+1}((z2 - ρ z1) / s).
+
+        z_i = t_ν^{-1}(u_i) and s = sqrt((ν + z1^2)(1 - ρ^2)/(ν + 1)). Falls back to the
+        finite-difference default when ``dim != 2``.
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         if self.dim != 2:
             return super().conditional_cdf(u2, u1)
         u1_arr = np.asarray(u1, dtype=float)
@@ -352,6 +520,26 @@ class StudentTCopula(Copula):
     def inverse_conditional_cdf(
         self, p: ArrayLike, u1: ArrayLike, tol: float = 1e-7
     ) -> Union[float, np.ndarray]:
+        """Closed-form bivariate inverse conditional CDF.
+
+        u2 = t_ν(ρ z1 + s t_{ν+1}^{-1}(p)), with s as in ``conditional_cdf``.
+
+        Falls back to numerical root finding when ``dim != 2``.
+
+        Parameters
+        ----------
+        p :
+            Probabilities in [0, 1].
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``p``.
+        tol :
+            Unused; the inverse is in closed form. Kept for the base-class signature.
+
+        Returns
+        -------
+        float or np.ndarray
+            u2 with C_{2|1}(u2 | u1) = p.
+        """
         if self.dim != 2:
             return super().inverse_conditional_cdf(p, u1, tol=tol)
         p_arr = np.asarray(p, dtype=float)

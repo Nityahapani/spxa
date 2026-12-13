@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GUARDED = (
     "analytics",
     "calculus",
+    "copula",
     "geom",
     "ops",
     "rough",

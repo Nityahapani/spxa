@@ -295,9 +295,22 @@ class IndependenceCopula(Copula):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """Empty dictionary: the independence copula has no parameters."""
         return {}
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Product copula Π(u) = u_1 u_2 ... u_d, with inputs clipped to [0, 1].
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+
+        Returns
+        -------
+        float or np.ndarray
+            CDF values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -306,6 +319,18 @@ class IndependenceCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Density 1 on the unit cube and 0 outside it.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+
+        Returns
+        -------
+        float or np.ndarray
+            Density values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -315,26 +340,79 @@ class IndependenceCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw independent uniforms.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, dim) with uniform margins.
+        """
         if rng is None:
             rng = np.random.default_rng()
         return rng.uniform(0.0, 1.0, size=(n, self.dim))
 
     def kendall_tau(self) -> float:
+        """Kendall's tau, exactly 0."""
         return 0.0
 
     def spearman_rho(self) -> float:
+        """Spearman's rho, exactly 0."""
         return 0.0
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """No tail dependence: (0, 0).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         return 0.0, 0.0
 
     def conditional_cdf(self, u2: ArrayLike, u1: ArrayLike) -> Union[float, np.ndarray]:
+        """Conditional CDF C_{2|1}(u2 | u1) = u2, independent of u1.
+
+        Parameters
+        ----------
+        u2 :
+            Values of the second coordinate.
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``u2``.
+
+        Returns
+        -------
+        float or np.ndarray
+            C_{2|1}(u2 | u1) = P(U_2 <= u2 | U_1 = u1).
+        """
         u2_arr = np.asarray(u2, dtype=float)
         return float(u2_arr) if u2_arr.ndim == 0 else u2_arr
 
     def inverse_conditional_cdf(
         self, p: ArrayLike, u1: ArrayLike, tol: float = 1e-7
     ) -> Union[float, np.ndarray]:
+        """Inverse conditional CDF: returns ``p`` unchanged.
+
+        Parameters
+        ----------
+        p :
+            Probabilities in [0, 1].
+        u1 :
+            Conditioning values of the first coordinate; broadcast against ``p``.
+        tol :
+            Unused; the inverse is in closed form. Kept for the base-class signature.
+
+        Returns
+        -------
+        float or np.ndarray
+            u2 with C_{2|1}(u2 | u1) = p.
+        """
         p_arr = np.asarray(p, dtype=float)
         return float(p_arr) if p_arr.ndim == 0 else p_arr
 
@@ -351,9 +429,22 @@ class ComonotonicityCopula(Copula):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """Empty dictionary: the comonotonicity copula has no parameters."""
         return {}
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Upper Fréchet–Hoeffding bound M(u) = min_i u_i, with inputs clipped to [0, 1].
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+
+        Returns
+        -------
+        float or np.ndarray
+            CDF values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -362,6 +453,16 @@ class ComonotonicityCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Singular density: ``inf`` on the diagonal (all coordinates within 1e-6), 0 elsewhere.
+
+        M has no density; its mass lies on the diagonal u_1 = ... = u_d. The return value
+        marks the support rather than a usable density.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^d, shape (d,) or (n, d).
+        """
         # Singular measure concentrated entirely on diagonal
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
@@ -372,18 +473,41 @@ class ComonotonicityCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw U_1 = ... = U_d: one uniform repeated across all coordinates.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, dim) with uniform margins.
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(0.0, 1.0, size=(n, 1))
         return np.repeat(u1, self.dim, axis=1)
 
     def kendall_tau(self) -> float:
+        """Kendall's tau, exactly 1."""
         return 1.0
 
     def spearman_rho(self) -> float:
+        """Spearman's rho, exactly 1."""
         return 1.0
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Complete tail dependence: (1, 1).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         return 1.0, 1.0
 
 
@@ -401,9 +525,22 @@ class CountermonotonicityCopula(Copula):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """Empty dictionary: the countermonotonicity copula has no parameters."""
         return {}
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Lower Fréchet–Hoeffding bound W(u_1, u_2) = max(u_1 + u_2 - 1, 0).
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^2, shape (2,) or (n, 2).
+
+        Returns
+        -------
+        float or np.ndarray
+            CDF values; a float for a single point.
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -412,6 +549,15 @@ class CountermonotonicityCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Singular density: ``inf`` on the anti-diagonal u_1 + u_2 = 1 (within 1e-6), 0 elsewhere.
+
+        W has no density; the return value marks the support of its mass.
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^2, shape (2,) or (n, 2).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -421,6 +567,20 @@ class CountermonotonicityCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw U_2 = 1 - U_1 for a uniform U_1.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2).
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(0.0, 1.0, size=n)
@@ -428,10 +588,19 @@ class CountermonotonicityCopula(Copula):
         return np.column_stack((u1, u2))
 
     def kendall_tau(self) -> float:
+        """Kendall's tau, exactly -1."""
         return -1.0
 
     def spearman_rho(self) -> float:
+        """Spearman's rho, exactly -1."""
         return -1.0
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """No tail dependence: (0, 0), since the variables move in opposite directions.
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         return 0.0, 0.0
