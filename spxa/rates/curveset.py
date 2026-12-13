@@ -73,6 +73,7 @@ class CurveSet(Mapping[str, YieldCurve]):
     # -------------------------------------------------------------- roles
     @property
     def discount_curve(self) -> YieldCurve:
+        """The curve in the discount role."""
         return self._curves[self.discount]
 
     def projection_name(self, index: Any) -> str:
@@ -85,9 +86,17 @@ class CurveSet(Mapping[str, YieldCurve]):
         raise KeyError(f"no projection curve for index {name!r}")
 
     def projection(self, index: Any) -> YieldCurve:
+        """The curve projecting ``index`` (an index or its name).
+
+        Raises
+        ------
+        KeyError
+            If no curve projects the index.
+        """
         return self._curves[self.projection_name(index)]
 
     def fixings_for(self, index: Any) -> Optional[FixingHistory]:
+        """Published fixings of ``index``, or ``None`` if there are none."""
         return self.fixings.get(_index_name(index))
 
     # ------------------------------------------------------------ pricing

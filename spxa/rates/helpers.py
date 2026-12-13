@@ -106,13 +106,27 @@ class DepositHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the deposit's end date."""
         return self.deposit.end
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: the single curve it is quoted on."""
         return (self.curve,)
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: the simple deposit rate.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         return self.deposit.implied_rate(self._get(curves, self.curve))
 
 
@@ -130,13 +144,27 @@ class FRAHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the FRA's end date."""
         return self.fra.end
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: the projection curve."""
         return (self.curve,)
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: the FRA forward rate.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         return self.fra.forward_rate(self._get(curves, self.curve))
 
 
@@ -156,13 +184,27 @@ class FutureHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the end of the future's rate period."""
         return self.future.end
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: the projection curve."""
         return (self.curve,)
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: the futures price, with HW convexity adjustment.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         return self.future.implied_price(self._get(curves, self.curve), self.a, self.sigma)
 
 
@@ -187,13 +229,27 @@ class BondHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the last payment date."""
         return self.bond.cashflows()[-1].payment_date
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: the discount curve."""
         return (self.curve,)
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: clean price, or yield unless ``quote_type='clean'``.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         c = self._get(curves, self.curve)
         clean = self.bond.dirty_price_from_curve(c, self.settle) - self.bond.accrued_interest(
             self.settle
@@ -250,15 +306,29 @@ class SwapHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the last date either leg needs from a curve."""
         return max(last_curve_date(self.swap.fixed), last_curve_date(self.swap.floating))
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: discount, plus forward if different."""
         if self.forward is None or self.forward == self.discount:
             return (self.discount,)
         return (self.discount, self.forward)
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: the par swap rate.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         d = self._get(curves, self.discount)
         f = d if self.forward is None else self._get(curves, self.forward)
         return self.swap.par_rate(d, f)
@@ -281,10 +351,12 @@ class BasisSwapHelper(CurveHelper):
 
     @property
     def pillar(self) -> _dt.date:
+        """Curve node this helper pins down: the last date either leg needs from a curve."""
         return max(last_curve_date(self.swap.first), last_curve_date(self.swap.second))
 
     @property
     def curves(self) -> tuple[str, ...]:
+        """Names of the curves the quote depends on: discount, first leg, second leg."""
         return tuple(dict.fromkeys((self.discount, self.first, self.second)))
 
     @property
@@ -296,6 +368,18 @@ class BasisSwapHelper(CurveHelper):
         return spreads.pop()
 
     def implied_quote(self, curves: Curves) -> float:
+        """Model quote implied by ``curves``: total first-leg spread, ``leg_spread`` + par spread.
+
+        Parameters
+        ----------
+        curves :
+            Curves by name; the helper reads the curve(s) named in ``curves``.
+
+        Returns
+        -------
+        float
+            Comparable with the market quote; the bootstrap drives the difference to zero.
+        """
         # par_spread is the spread to add on top of the one already on leg 1
         return self.leg_spread + self.swap.par_spread(
             self._get(curves, self.discount),

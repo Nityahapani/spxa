@@ -125,6 +125,12 @@ class LogLinearDiscount(InterpolationScheme):
     r"""Linear in :math:`\log P` (flat forwards between nodes)."""
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _LogLinear(times, logp)
 
 
@@ -147,6 +153,12 @@ class LinearZero(InterpolationScheme):
     r"""Continuously compounded zero rate linear between nodes, flat before :math:`t_1`."""
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _LinearZero(times, logp)
 
 
@@ -200,6 +212,12 @@ class CubicSplineRT(InterpolationScheme):
         self.bc = _check_bc(bc)
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _Spline(times, logp, False, self.bc)
 
     def __repr__(self) -> str:
@@ -215,6 +233,12 @@ class CubicZero(InterpolationScheme):
         self.bc = _check_bc(bc)
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _Spline(times, logp, True, self.bc)
 
     def __repr__(self) -> str:
@@ -292,6 +316,12 @@ class MonotoneCubicRT(InterpolationScheme):
     local = False
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _Hermite(times, logp)
 
 
@@ -441,6 +471,14 @@ class MonotoneConvex(InterpolationScheme):
         self.positivity = bool(positivity)
 
     def fit(self, times: np.ndarray, logp: np.ndarray) -> FittedInterpolation:
+        """Fit the scheme to nodes ``times`` and ``logp`` = log P(times), both starting at 0.
+
+        With ``positivity=True`` the node forwards get Hagan–West's positivity collar.
+
+        Returns
+        -------
+        FittedInterpolation
+        """
         return _MonotoneConvex(times, logp, self.positivity)
 
     def __repr__(self) -> str:
