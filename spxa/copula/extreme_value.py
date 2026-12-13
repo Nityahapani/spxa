@@ -33,6 +33,13 @@ class ExtremeValueCopula(Copula):
         r"""Evaluate Pickands dependence function A(t) for t \in [0, 1]."""
 
     def cdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Extreme-value copula CDF C = exp((ln u_1 + ln u_2) A(t)), t = ln u_2 / (ln u_1 + ln u_2).
+
+        Parameters
+        ----------
+        u :
+            Points in [0, 1]^2, shape (2,) or (n, 2).
+        """
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
         if is_1d:
@@ -55,6 +62,15 @@ class ExtremeValueCopula(Copula):
         return float(res[0]) if is_1d else res
 
     def pdf(self, u: ArrayLike) -> Union[float, np.ndarray]:
+        """Copula density by a centred finite difference of the CDF (step 1e-5).
+
+        Negative values from rounding are set to 0 for array input.
+
+        Parameters
+        ----------
+        u :
+            Points in (0, 1)^2, shape (2,) or (n, 2).
+        """
         # High-accuracy centered finite difference on the unit square
         u_arr = np.asarray(u, dtype=float)
         is_1d = u_arr.ndim == 1
@@ -92,6 +108,7 @@ class ExtremeValueCopula(Copula):
         return float(np.clip(4.0 * val - 1.0, -1.0, 1.0))
 
     def spearman_rho(self) -> float:
+        """Spearman's rho, 12 ∬ C du_1 du_2 - 3, by 2-D quadrature (tolerance 1e-4)."""
         val, _ = integrate.dblquad(
             lambda u2, u1: float(self.cdf([u1, u2])),
             0.0,
@@ -104,6 +121,21 @@ class ExtremeValueCopula(Copula):
         return float(np.clip(12.0 * val - 3.0, -1.0, 1.0))
 
     def sample(self, n: int, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        """Draw pairs by conditional inversion using the numerical ``Copula`` defaults.
+
+        Parameters
+        ----------
+        n :
+            Number of draws.
+        rng :
+            Random generator; a fresh ``default_rng()`` if omitted.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n, 2): u1 is uniform and u2 = C_{2|1}^{-1}(w | u1) for an independent uniform w
+            (conditional inversion).
+        """
         if rng is None:
             rng = np.random.default_rng()
         u1 = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
@@ -133,13 +165,29 @@ class GalambosCopula(ExtremeValueCopula):
 
     @property
     def theta(self) -> float:
+        """Dependence parameter θ > 0."""
         return self._theta
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """``{'theta': theta}``."""
         return {"theta": self.theta}
 
     def pickands_a(self, t: ArrayLike) -> np.ndarray:
+        """Galambos Pickands function A(t) = 1 - (t^(-θ) + (1 - t)^(-θ))^(-1/θ).
+
+        A(0) = A(1) = 1, and values are clipped to [1/2, 1].
+
+        Parameters
+        ----------
+        t :
+            Points in [0, 1].
+
+        Returns
+        -------
+        np.ndarray
+            A(t).
+        """
         t_arr = np.asarray(t, dtype=float)
         th = self.theta
         t_c = np.clip(t_arr, 1e-15, 1.0 - 1e-15)
@@ -149,6 +197,13 @@ class GalambosCopula(ExtremeValueCopula):
         return np.clip(res, 0.5, 1.0)
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Upper tail dependence only: (0, 2^(-1/θ)).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         lambda_u = float(2.0 ** (-1.0 / self.theta))
         return 0.0, lambda_u
 
@@ -173,13 +228,30 @@ class HuslerReissCopula(ExtremeValueCopula):
 
     @property
     def theta(self) -> float:
+        """Dependence parameter θ > 0."""
         return self._theta
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """``{'theta': theta}``."""
         return {"theta": self.theta}
 
     def pickands_a(self, t: ArrayLike) -> np.ndarray:
+        """Hüsler–Reiss Pickands function.
+
+        A(t) = (1 - t) Φ(1/θ + (θ/2) ln((1 - t)/t)) + t Φ(1/θ + (θ/2) ln(t/(1 - t))),
+        with A(0) = A(1) = 1 and values clipped to [1/2, 1].
+
+        Parameters
+        ----------
+        t :
+            Points in [0, 1].
+
+        Returns
+        -------
+        np.ndarray
+            A(t).
+        """
         t_arr = np.asarray(t, dtype=float)
         th = self.theta
         t_c = np.clip(t_arr, 1e-15, 1.0 - 1e-15)
@@ -191,5 +263,12 @@ class HuslerReissCopula(ExtremeValueCopula):
         return np.clip(res, 0.5, 1.0)
 
     def tail_dependence(self) -> Tuple[float, float]:
+        """Upper tail dependence only: (0, 2 Φ(-1/θ)).
+
+        Returns
+        -------
+        tuple of float
+            (lambda_L, lambda_U).
+        """
         lambda_u = float(2.0 * stats.norm.cdf(-1.0 / self.theta))
         return 0.0, lambda_u

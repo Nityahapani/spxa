@@ -16,6 +16,12 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
 
   `docs/contributing.md` had drifted from the root file in both directions. It is now an exact
   copy, and `tests/integration/test_contributing_copy.py` keeps it that way.
+- **`spxa.copula` is fully documented.** The 86 undocumented methods and properties now have
+  docstrings, mostly the per-family overrides of `cdf`, `pdf`, `kendall_tau`, `tail_dependence`
+  and the conditional CDFs. Each states the family's own formula and its limits: which methods are
+  bivariate only, which samplers return two columns whatever `dim` is, and which values come from
+  quadrature or finite differences. `StudentTCopula.spearman_rho` is documented as the Gaussian
+  approximation it is. `copula` joins the docstring guard.
 - **`tests/unit/test_docstrings.py`** requires a docstring on every public function, class and
   method in the fully documented packages: `analytics`, `calculus`, `geom`, `ops`, `rough`,
   `signature`, `sim` and `vis`.
