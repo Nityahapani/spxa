@@ -46,8 +46,10 @@ pip install -e ".[dev]"
 pre-commit install
 ```
 
-Dev dependencies: `pytest`, `pytest-cov`, `sympy`, `numpy`, `scipy`,
-`ruff`, `mypy`, `pre-commit`.
+spxa supports Python 3.10, 3.11 and 3.12, and CI tests all three. The `dev`
+extra installs `pytest`, `pytest-cov`, `pytest-benchmark`, `ruff`, `mypy`,
+`pre-commit`, `matplotlib`, `jax` and `numba` on top of the runtime
+dependencies (`numpy`, `scipy`, `sympy`, `matplotlib`, `networkx`).
 
 Run the full test suite before and after any change:
 
@@ -55,7 +57,11 @@ Run the full test suite before and after any change:
 python -m pytest tests/ -q
 ```
 
-All 235+ tests must pass. Never submit a PR that breaks existing tests.
+Every test must pass. The suite had 4,984 tests at v1.4.0, and
+`python -m pytest --collect-only -q` prints the current count. The whole
+suite needs a few GB of memory; on a small machine, run the files you
+touched plus `tests/exactness/`, and let CI run the rest. Never submit a PR
+that breaks existing tests.
 
 ### Mathematical audits
 
@@ -189,15 +195,17 @@ class MyProcess(Process):
 
     def _triplet(self) -> LevyTriplet:
         # Return LevyTriplet(b=..., sigma_sq=..., nu=...)
-        # b must be consistent with the truncation h(x) = 1_{|x|≤1}
-        # If b is computed by quadrature, use an exact formula (like E_1)
-        # when available. See gamma.py for the pattern.
+        # b must be consistent with the truncation h(x) = x·1_{|x|≤1}, so that
+        # κ_1 = b + ∫_{|x|>1} x ν(dx) equals the mean. For a driftless
+        # subordinator b = ∫_0^1 x ν(dx); for the Gamma process that is
+        # a(1 - e^{-b})/b (see gamma.py). Prefer closed forms to quadrature,
+        # and test triplet.cumulant(n) against your closed-form cumulants.
 
     def _properties(self) -> ProcessProperties:
         return ProcessProperties(
             has_stationary_increments=True,
             has_independent_increments=True,
-            is_martingale=...,      # True only if drift=0 and ∫_{|x|>1} x ν(dx) = 0
+            is_martingale=...,      # True only if κ_1 = b + ∫_{|x|>1} x ν(dx) = 0
             has_finite_variance=...,
             has_finite_mean=...,
             self_similarity_index=None,   # fill if self-similar
@@ -697,10 +705,12 @@ outputs cleared.
 API docs by improving the docstring in the source file, not by editing
 generated files.
 
-**Docstring format:** NumPy style throughout. Every public function and
-class must have: a one-line summary, a `Parameters` section, a `Returns`
-section, and a `References` section citing the primary source. Equation
-numbers in citations are required for any non-obvious formula.
+**Docstring format:** NumPy style throughout. Every public function,
+class and method needs a one-line summary. Add a `Parameters` section when it
+takes arguments and a `Returns` section when it returns a value; a property
+needs only its summary. Add a `References` section citing the primary source
+whenever the code implements a published result. Equation numbers in
+citations are required for any non-obvious formula.
 
 ---
 
@@ -739,10 +749,15 @@ it never silently returns a wrong mathematical result.
 
 ## Code style
 
-**Linting:** `ruff` for linting and formatting — enforced by pre-commit
-and CI. Configuration in `pyproject.toml`.
+**Linting:** `ruff` for linting and formatting, enforced by pre-commit
+and CI. The configuration is in `pyproject.toml`. CI installs the latest
+`ruff`, and `.pre-commit-config.yaml` pins the same release; if CI's
+formatter disagrees with your local hook, run `pre-commit autoupdate`.
 
-**Type checking:** `mypy` in strict mode — enforced by CI.
+**Type checking:** `mypy spxa`, enforced by CI. The configuration in
+`pyproject.toml` is deliberately lenient (untyped definitions are allowed
+and several error codes are disabled), so CI catches real type errors
+without requiring full annotations. New code should still be annotated.
 
 **Naming:**
 - Process classes: `PascalCase` (e.g. `VarianceGamma`, `NIG`)
@@ -760,7 +775,10 @@ obviously does is noise. Comments should explain *why*, especially for
 non-obvious mathematical choices.
 
 **Docstrings are not optional.** Every public function, class, and
-method must have a NumPy-style docstring with a References section.
+method must have a NumPy-style docstring, including properties and methods
+that override a documented base class. When the code implements a published
+result, cite it in a References section. `tests/unit/test_docstrings.py`
+enforces this for the packages listed in it.
 
 ---
 
