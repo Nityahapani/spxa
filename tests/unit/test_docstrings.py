@@ -20,6 +20,7 @@ GUARDED = (
     "analytics",
     "calculus",
     "copula",
+    "diff",
     "geom",
     "ops",
     "rough",
