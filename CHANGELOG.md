@@ -4,6 +4,27 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Documentation
+
+- **README:** a "Community and support" section linking the issue templates, `SECURITY.md`,
+  `CONTRIBUTING.md` and the Code of Conduct. The Python badge now says 3.10–3.12, matching CI
+  and the package classifiers (it said 3.13, which is neither tested nor declared).
+- **CONTRIBUTING.md:**
+  - the test count (4,984 at v1.4.0, not "235+") and the current `dev` extra;
+  - an accurate description of the `mypy` configuration, which is lenient, not strict;
+  - the docstring rules now cover methods and properties.
+
+  `docs/contributing.md` had drifted from the root file in both directions. It is now an exact
+  copy, and `tests/integration/test_contributing_copy.py` keeps it that way.
+- **`tests/unit/test_docstrings.py`** requires a docstring on every public function, class and
+  method in the fully documented packages: `analytics`, `calculus`, `geom`, `ops`, `rough`,
+  `signature`, `sim` and `vis`.
+
+### Fixed
+
+- **pre-commit** pinned `ruff` 0.4.4 while CI installs the latest release, so the local hook and CI
+  could format code differently. The hook now pins v0.17.7, the version CI currently uses.
+
 ## [1.4.0] — 2026-11-28
 
 Theme: inference beyond a single best fit. Posterior probabilities over discovered structures,
