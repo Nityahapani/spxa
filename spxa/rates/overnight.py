@@ -94,6 +94,7 @@ class CompoundedRate:
 
     @property
     def fully_fixed(self) -> bool:
+        """Whether every daily rate came from a published fixing."""
         return self.n_fixed == len(self.rates)
 
 

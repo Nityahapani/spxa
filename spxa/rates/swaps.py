@@ -139,10 +139,18 @@ class Swap:
 
     @property
     def sign(self) -> float:
+        """+1 for a payer swap (pay fixed), -1 for a receiver."""
         return 1.0 if self.payer else -1.0
 
     @property
     def fixed_rate(self) -> float:
+        """The single fixed rate of the fixed leg.
+
+        Raises
+        ------
+        ValueError
+            If the fixed coupons have different rates.
+        """
         rates = {c.rate for c in self.fixed if isinstance(c, FixedCoupon)}
         if len(rates) != 1:
             raise ValueError("fixed leg has several rates")
@@ -150,6 +158,7 @@ class Swap:
 
     @property
     def start(self) -> _dt.date:
+        """Earliest accrual start over both legs."""
         return min(
             c.start
             for c in list(self.fixed) + list(self.floating)
@@ -158,11 +167,13 @@ class Swap:
 
     @property
     def maturity(self) -> _dt.date:
+        """Last payment date over both legs."""
         return max(c.payment_date for c in list(self.fixed) + list(self.floating))
 
     def fixed_leg_pv(
         self, discount: YieldCurve, valuation_date: Optional[DateLike] = None
     ) -> float:
+        """PV of the fixed leg, unsigned."""
         return leg_pv(self.fixed, discount, valuation_date=valuation_date)
 
     def floating_leg_pv(
@@ -172,6 +183,19 @@ class Swap:
         fixings: Optional[FixingHistory] = None,
         valuation_date: Optional[DateLike] = None,
     ) -> float:
+        """PV of the floating leg, unsigned.
+
+        Parameters
+        ----------
+        discount :
+            Discount curve.
+        projection :
+            Curve projecting the floating index; ``None`` uses ``discount``.
+        fixings :
+            Published fixings of the floating index.
+        valuation_date :
+            Cashflows paid on or before it are excluded; defaults to the curve's reference date.
+        """
         return leg_pv(self.floating, discount, projection, fixings, valuation_date)
 
     def annuity(self, discount: YieldCurve, valuation_date: Optional[DateLike] = None) -> float:
@@ -185,6 +209,19 @@ class Swap:
         fixings: Optional[FixingHistory] = None,
         valuation_date: Optional[DateLike] = None,
     ) -> float:
+        """PV of the swap, sign × (floating leg - fixed leg).
+
+        Parameters
+        ----------
+        discount :
+            Discount curve.
+        projection :
+            Curve projecting the floating index; ``None`` uses ``discount``.
+        fixings :
+            Published fixings of the floating index.
+        valuation_date :
+            Cashflows paid on or before it are excluded; defaults to the curve's reference date.
+        """
         fl = self.floating_leg_pv(discount, projection, fixings, valuation_date)
         fx = self.fixed_leg_pv(discount, valuation_date)
         return self.sign * (fl - fx)
@@ -357,6 +394,23 @@ class BasisSwap:
         fixings2: Optional[FixingHistory] = None,
         valuation_date: Optional[DateLike] = None,
     ) -> tuple[float, float]:
+        """PVs of the first and second legs, unsigned.
+
+        Parameters
+        ----------
+        discount :
+            Discount curve.
+        projection1, projection2 :
+            Curves projecting the first and second legs' indices.
+        fixings1, fixings2 :
+            Published fixings for each leg.
+        valuation_date :
+            Cashflows paid on or before it are excluded; defaults to the curve's reference date.
+
+        Returns
+        -------
+        tuple of float
+        """
         return (
             leg_pv(self.first, discount, projection1, fixings1, valuation_date),
             leg_pv(self.second, discount, projection2, fixings2, valuation_date),
@@ -371,6 +425,19 @@ class BasisSwap:
         fixings2: Optional[FixingHistory] = None,
         valuation_date: Optional[DateLike] = None,
     ) -> float:
+        """PV of the swap: second leg (received) minus first leg (paid).
+
+        Parameters
+        ----------
+        discount :
+            Discount curve.
+        projection1, projection2 :
+            Curves projecting the first and second legs' indices.
+        fixings1, fixings2 :
+            Published fixings for each leg.
+        valuation_date :
+            Cashflows paid on or before it are excluded; defaults to the curve's reference date.
+        """
         p1, p2 = self.leg_pvs(
             discount, projection1, projection2, fixings1, fixings2, valuation_date
         )
@@ -393,6 +460,7 @@ class BasisSwap:
 
     @property
     def maturity(self) -> _dt.date:
+        """Last payment date over both legs."""
         return max(c.payment_date for c in list(self.first) + list(self.second))
 
 

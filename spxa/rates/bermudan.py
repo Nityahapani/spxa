@@ -53,10 +53,12 @@ class BermudanSwaption:
 
     @property
     def n_exercise(self) -> int:
+        """Number of exercise dates."""
         return int(np.asarray(self.exercise_times).size)
 
     @property
     def maturity(self) -> float:
+        """Last exercise time (years)."""
         return float(self.exercise_times[-1])
 
     def underlying_value(self, k: int, model: Any, x: Any) -> Any:
@@ -64,6 +66,17 @@ class BermudanSwaption:
         return self.underlyings[k].value(model, float(self.exercise_times[k]), x)
 
     def exercise_value(self, k: int, model: Any, x: Any) -> Any:
+        """Value of exercising at date ``k``: max(underlying value, 0).
+
+        Parameters
+        ----------
+        k :
+            Exercise-date index.
+        model :
+            A model with ``discount_bond(t, T, x)``.
+        x :
+            Model state(s) at the exercise time.
+        """
         return np.maximum(self.underlying_value(k, model, x), 0.0)
 
     def restrict(self, ks: Sequence[int]) -> "BermudanSwaption":

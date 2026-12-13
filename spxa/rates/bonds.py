@@ -41,6 +41,20 @@ __all__ = ["BondCashflow", "FixedRateBond"]
 
 @dataclass(frozen=True)
 class BondCashflow:
+    """One bond cashflow: a coupon, or the redemption of the face value.
+
+    Attributes
+    ----------
+    accrual_start, accrual_end : datetime.date
+        The accrual period; for the redemption, the last coupon period.
+    payment_date : datetime.date
+        The period end, adjusted Following on the bond calendar.
+    amount : float
+        The cash amount.
+    is_redemption : bool
+        True for the face-value repayment.
+    """
+
     accrual_start: _dt.date
     accrual_end: _dt.date
     payment_date: _dt.date
@@ -115,6 +129,15 @@ class FixedRateBond:
         )
 
     def cashflows(self) -> list[BondCashflow]:
+        """All coupons, then the redemption of ``face`` on the last payment date.
+
+        Each coupon is face × coupon × the period's year fraction (with the reference period
+        for ACT/ACT ICMA), paid on the period end adjusted Following.
+
+        Returns
+        -------
+        list of BondCashflow
+        """
         out = []
         for p in self._periods:
             pay = adjust(p.end, self.calendar, "F")
@@ -129,6 +152,10 @@ class FixedRateBond:
         return out
 
     def settlement_date(self, trade_date: DateLike) -> _dt.date:
+        """Settlement date for a trade: ``settlement_days`` business days after the trade date.
+
+        A trade date that is not a business day is first moved to the next business day.
+        """
         cal = self.calendar
         return cal.add_business_days(cal.next_business_day(trade_date), self.settlement_days)
 
@@ -139,6 +166,13 @@ class FixedRateBond:
         raise ValueError(f"settlement {settle} outside the bond's life")
 
     def accrued_interest(self, settle: DateLike) -> float:
+        """Accrued interest at ``settle``: face × coupon × accrued fraction of the period.
+
+        Raises
+        ------
+        ValueError
+            If ``settle`` is outside the bond's life.
+        """
         s = to_date(settle)
         j = self._current(s)
         p = self._periods[j]
@@ -161,16 +195,53 @@ class FixedRateBond:
         return out
 
     def dirty_price(self, y: float, settle: DateLike) -> float:
+        """Dirty price from a yield, Σ a_i v^(e_i) with v = 1 / (1 + y/f).
+
+        The exponents e_i are the times to the cashflows in coupon periods, fractional for the
+        first one.
+
+        Parameters
+        ----------
+        y :
+            Yield, compounded at the bond's coupon frequency.
+        settle :
+            Settlement date.
+        """
         f = self.frequency
         v = 1.0 / (1.0 + y / f)
         return sum(a * v**e for e, a in self._flows(to_date(settle)))
 
     def clean_price(self, y: float, settle: DateLike) -> float:
+        """Clean price from a yield: the dirty price minus accrued interest.
+
+        Parameters
+        ----------
+        y :
+            Yield, compounded at the bond's coupon frequency.
+        settle :
+            Settlement date.
+        """
         return self.dirty_price(y, settle) - self.accrued_interest(settle)
 
     def yield_from_clean(
         self, clean: float, settle: DateLike, lo: float = -0.5, hi: float = 2.0
     ) -> float:
+        """Yield that reproduces a clean price, found by Brent's method.
+
+        Parameters
+        ----------
+        clean :
+            Clean price.
+        settle :
+            Settlement date.
+        lo, hi :
+            Bracket for the yield search.
+
+        Raises
+        ------
+        ValueError
+            If the bracket does not contain the solution.
+        """
         target = clean + self.accrued_interest(settle)
         return float(
             brentq(
@@ -184,6 +255,15 @@ class FixedRateBond:
         )
 
     def macaulay_duration(self, y: float, settle: DateLike) -> float:
+        """Macaulay duration in years: the price-weighted mean time to the cashflows.
+
+        Parameters
+        ----------
+        y :
+            Yield, compounded at the bond's coupon frequency.
+        settle :
+            Settlement date.
+        """
         f = self.frequency
         v = 1.0 / (1.0 + y / f)
         flows = self._flows(to_date(settle))
@@ -191,9 +271,27 @@ class FixedRateBond:
         return sum(e / f * a * v**e for e, a in flows) / P
 
     def modified_duration(self, y: float, settle: DateLike) -> float:
+        """Modified duration, Macaulay / (1 + y/f): -(1/P) dP/dy.
+
+        Parameters
+        ----------
+        y :
+            Yield, compounded at the bond's coupon frequency.
+        settle :
+            Settlement date.
+        """
         return self.macaulay_duration(y, settle) / (1.0 + y / self.frequency)
 
     def convexity(self, y: float, settle: DateLike) -> float:
+        """Convexity (1/P) d²P/dy² under the periodic-yield convention.
+
+        Parameters
+        ----------
+        y :
+            Yield, compounded at the bond's coupon frequency.
+        settle :
+            Settlement date.
+        """
         f = self.frequency
         v = 1.0 / (1.0 + y / f)
         flows = self._flows(to_date(settle))
@@ -220,6 +318,20 @@ class FixedRateBond:
         return total / ps
 
     def z_spread(self, clean: float, curve: YieldCurve, settle: DateLike) -> float:
+        """Z-spread: the constant continuous spread over ``curve`` that reprices the bond.
+
+        Solves dirty_price_from_curve(curve, settle, z) = clean + accrued for z in
+        [-0.5, 2] by Brent's method.
+
+        Parameters
+        ----------
+        clean :
+            Market clean price.
+        curve :
+            Discount curve.
+        settle :
+            Settlement date.
+        """
         target = clean + self.accrued_interest(settle)
         return float(
             brentq(

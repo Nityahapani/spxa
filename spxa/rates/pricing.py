@@ -68,6 +68,26 @@ def leg_annuity(
 
 @dataclass(frozen=True)
 class CashflowRow:
+    """One row of :func:`cashflow_table`.
+
+    Attributes
+    ----------
+    payment_date : datetime.date
+    start, end : datetime.date or None
+        Accrual period; ``None`` for a simple cashflow.
+    notional, accrual : float or None
+        ``None`` for a simple cashflow.
+    rate : float or None
+        The fixed rate, or the floating coupon's rate (fixed or projected); ``None`` for
+        a simple cashflow.
+    amount : float
+        Cash amount.
+    discount : float
+        Discount factor to the payment date.
+    pv : float
+        amount × discount.
+    """
+
     payment_date: _dt.date
     start: Optional[_dt.date]
     end: Optional[_dt.date]
