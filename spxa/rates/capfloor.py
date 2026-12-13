@@ -79,6 +79,7 @@ class Caplet:
         return _ACT365.year_fraction(discount.reference_date, self.coupon.fixing)
 
     def forward(self, projection: YieldCurve) -> float:
+        """Forward value of the coupon's index rate on ``projection``."""
         return self.coupon.index_rate(projection)
 
     def weight(self, discount: YieldCurve) -> float:
@@ -94,6 +95,26 @@ class Caplet:
         model: str = "black",
         shift: float = 0.0,
     ) -> float:
+        """Price of the caplet or floorlet: N τ P(t_p) times the undiscounted option value.
+
+        Parameters
+        ----------
+        discount :
+            Discount curve; it needs a ``reference_date``.
+        projection :
+            Curve projecting the index; ``None`` uses ``discount``.
+        vol :
+            A flat volatility, or a surface queried at (expiry, strike).
+        model :
+            ``"black"``, ``"normal"`` (Bachelier) or ``"shifted_black"``.
+        shift :
+            Displacement for ``"shifted_black"``.
+
+        Raises
+        ------
+        ValueError
+            For an unknown model, or if the caplet has already fixed.
+        """
         if model not in _MODELS:
             raise ValueError(f"model must be one of {_MODELS}")
         proj = discount if projection is None else projection
@@ -117,6 +138,7 @@ class CapFloor:
 
     @property
     def maturity(self) -> _dt.date:
+        """Payment date of the last caplet."""
         return self.caplets[-1].coupon.payment_date
 
     def price(
@@ -127,6 +149,10 @@ class CapFloor:
         model: str = "black",
         shift: float = 0.0,
     ) -> float:
+        """Price of the cap or floor: the sum of the caplet prices.
+
+        Arguments are as for :meth:`Caplet.price`.
+        """
         return sum(c.price(discount, projection, vol, model, shift) for c in self.caplets)
 
     def caplet_prices(
@@ -137,6 +163,14 @@ class CapFloor:
         model: str = "black",
         shift: float = 0.0,
     ) -> np.ndarray:
+        """Price of each caplet, in order.
+
+        Arguments are as for :meth:`Caplet.price`.
+
+        Returns
+        -------
+        np.ndarray
+        """
         return np.array([c.price(discount, projection, vol, model, shift) for c in self.caplets])
 
     def annuity(self, discount: YieldCurve) -> float:
@@ -151,6 +185,19 @@ class CapFloor:
         )
 
     def with_strike(self, strike: float, kind: Optional[str] = None) -> "CapFloor":
+        """The same schedule at a new strike, optionally switching cap and floor.
+
+        Parameters
+        ----------
+        strike :
+            New strike for every caplet.
+        kind :
+            ``"cap"`` or ``"floor"``; defaults to the current kind.
+
+        Returns
+        -------
+        CapFloor
+        """
         k = self.kind if kind is None else kind
         return CapFloor(tuple(Caplet(c.coupon, strike, k) for c in self.caplets), strike, k)
 

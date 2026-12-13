@@ -103,9 +103,11 @@ class NelsonSiegelSvensson(YieldCurve):
 
     @property
     def is_svensson(self) -> bool:
+        """Whether the second hump (``tau2``) is present."""
         return self.tau2 is not None
 
     def zero(self, t: np.ndarray) -> np.ndarray:
+        """Zero rates at times ``t``: the loadings times the betas."""
         return nss_loadings(t, self.tau1, self.tau2) @ self.betas
 
     def _discount(self, t: np.ndarray) -> np.ndarray:
@@ -119,6 +121,7 @@ class NelsonSiegelSvensson(YieldCurve):
 
     @property
     def params(self) -> dict[str, float]:
+        """Parameters by name: ``beta0``…``beta3`` as present, ``tau1``, and ``tau2`` if set."""
         names = ["beta0", "beta1", "beta2", "beta3"][: self.betas.size]
         out = dict(zip(names, map(float, self.betas)))
         out["tau1"] = self.tau1
@@ -150,14 +153,17 @@ class NSSFit:
 
     @property
     def rmse(self) -> float:
+        """Root-mean-square residual."""
         return float(np.sqrt(np.mean(self.residuals**2)))
 
     @property
     def max_residual(self) -> float:
+        """Largest absolute residual."""
         return float(np.max(np.abs(self.residuals)))
 
     @property
     def curves(self) -> dict[str, YieldCurve]:
+        """All curves by name: the known curves plus the fitted one."""
         return {**self.known, self.name: self.curve}
 
 

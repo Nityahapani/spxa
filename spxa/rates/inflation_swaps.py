@@ -36,13 +36,24 @@ class ZeroCouponInflationSwap:
 
     @property
     def maturity(self) -> _dt.date:
+        """Start date plus ``years`` whole years."""
         return add_months(to_date(self.start), 12 * self.years)
 
     def inflation_leg(self, nominal: Any, curve: InflationCurve) -> float:
+        """PV of the inflation leg, N P_n(T) (I(T)/I(start) - 1), from reference CPIs.
+
+        Parameters
+        ----------
+        nominal :
+            Nominal discount curve.
+        curve :
+            Inflation curve giving the reference CPI.
+        """
         ratio = curve.reference_cpi(self.maturity) / curve.reference_cpi(self.start)
         return self.notional * float(nominal.discount(self.maturity)) * (ratio - 1.0)
 
     def fixed_leg(self, nominal: Any) -> float:
+        """PV of the fixed leg, N P_n(T) ((1 + K)^years - 1)."""
         return (
             self.notional
             * float(nominal.discount(self.maturity))
@@ -50,9 +61,19 @@ class ZeroCouponInflationSwap:
         )
 
     def present_value(self, nominal: Any, curve: InflationCurve) -> float:
+        """PV to the inflation receiver: inflation leg minus fixed leg.
+
+        Parameters
+        ----------
+        nominal :
+            Nominal discount curve.
+        curve :
+            Inflation curve giving the reference CPI.
+        """
         return self.inflation_leg(nominal, curve) - self.fixed_leg(nominal)
 
     def fair_rate(self, curve: InflationCurve) -> float:
+        """Fixed rate that zeroes the PV: the curve's zero-coupon inflation rate over the swap."""
         return curve.zero_coupon_rate(self.start, self.maturity, self.years)
 
 
@@ -68,6 +89,7 @@ class YearOnYearInflationSwap:
     day_count: str = "30/360"
 
     def schedule(self) -> list[_dt.date]:
+        """Payment dates from ``start`` every ``months`` months, including ``start``."""
         s = to_date(self.start)
         return [add_months(s, self.months * k) for k in range(12 * self.years // self.months + 1)]
 
@@ -77,6 +99,18 @@ class YearOnYearInflationSwap:
     def inflation_leg(
         self, nominal: Any, curve: InflationCurve, model: Optional[JarrowYildirim] = None
     ) -> float:
+        """PV of the year-on-year leg, N Σ P_n(T_i) (I(T_i)/I(T_(i-1)) - 1).
+
+        Parameters
+        ----------
+        nominal :
+            Nominal discount curve.
+        curve :
+            Inflation curve giving the reference CPI.
+        model :
+            Optional Jarrow–Yildirim model; if given, each ratio after the first period gets the
+            year-on-year convexity factor exp(yoy_convexity(t0, t1)).
+        """
         dates = self.schedule()
         times = self._times(nominal, dates)
         total = 0.0
@@ -88,6 +122,7 @@ class YearOnYearInflationSwap:
         return self.notional * total
 
     def annuity(self, nominal: Any) -> float:
+        """Fixed-leg annuity N Σ τ_i P_n(T_i), with τ under ``day_count``."""
         dc, dates = DayCount(self.day_count), self.schedule()
         return self.notional * sum(
             dc.year_fraction(a, b) * float(nominal.discount(b)) for a, b in zip(dates, dates[1:])
@@ -96,9 +131,33 @@ class YearOnYearInflationSwap:
     def present_value(
         self, nominal: Any, curve: InflationCurve, model: Optional[JarrowYildirim] = None
     ) -> float:
+        """PV to the inflation receiver: inflation leg minus fixed rate × annuity.
+
+        Parameters
+        ----------
+        nominal :
+            Nominal discount curve.
+        curve :
+            Inflation curve giving the reference CPI.
+        model :
+            Optional Jarrow–Yildirim model; if given, each ratio after the first period gets the
+            year-on-year convexity factor exp(yoy_convexity(t0, t1)).
+        """
         return self.inflation_leg(nominal, curve, model) - self.fixed_rate * self.annuity(nominal)
 
     def fair_rate(
         self, nominal: Any, curve: InflationCurve, model: Optional[JarrowYildirim] = None
     ) -> float:
+        """Fixed rate that zeroes the PV: inflation leg / annuity.
+
+        Parameters
+        ----------
+        nominal :
+            Nominal discount curve.
+        curve :
+            Inflation curve giving the reference CPI.
+        model :
+            Optional Jarrow–Yildirim model; if given, each ratio after the first period gets the
+            year-on-year convexity factor exp(yoy_convexity(t0, t1)).
+        """
         return self.inflation_leg(nominal, curve, model) / self.annuity(nominal)

@@ -90,6 +90,11 @@ class TrinomialShortRateTree:
             self._Q.append(Q.copy())
 
     def node_rates(self, alpha: float, x: np.ndarray) -> np.ndarray:
+        """Short rate at the nodes ``x`` of a slice with fitted shift ``alpha``.
+
+        Abstract: subclasses define the map, α + x for Hull–White and exp(α + x) for
+        Black–Karasinski.
+        """
         raise NotImplementedError
 
     def _solve_alpha(self, Q: np.ndarray, x: np.ndarray, target: float) -> float:
@@ -100,9 +105,17 @@ class TrinomialShortRateTree:
         return min(m, self.jmax)
 
     def times(self) -> np.ndarray:
+        """Times of the tree slices, 0, dt, ..., n_steps · dt."""
         return np.arange(self.n_steps + 1) * self.dt
 
     def step(self, t: float) -> int:
+        """Slice index of time ``t``.
+
+        Raises
+        ------
+        ValueError
+            If ``t`` is not on the tree grid.
+        """
         m = round(t / self.dt)
         if abs(m * self.dt - t) > 1e-9 * max(1.0, t) or not 0 <= m <= self.n_steps:
             raise ValueError(f"time {t} is not on the tree grid")
@@ -114,6 +127,7 @@ class TrinomialShortRateTree:
         return self.node_rates(self.alpha[m], np.arange(-w, w + 1) * self.dx)
 
     def arrow_debreu(self, m: int) -> np.ndarray:
+        """Arrow–Debreu state prices at slice ``m``: the price of 1 paid at each node."""
         w = self.width(m)
         return self._Q[m][self.jmax - w : self.jmax + w + 1]
 
@@ -192,6 +206,7 @@ class HullWhiteTree(TrinomialShortRateTree):
         super().__init__(model.curve, model.a, float(model.sigma[0]), horizon, n_steps)
 
     def node_rates(self, alpha: float, x: np.ndarray) -> np.ndarray:
+        """Short rate α + x at the nodes ``x`` of one slice."""
         return alpha + x
 
     def _solve_alpha(self, Q: np.ndarray, x: np.ndarray, target: float) -> float:

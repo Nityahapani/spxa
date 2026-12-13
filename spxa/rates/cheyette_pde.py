@@ -35,6 +35,24 @@ Payoff = Callable[[np.ndarray, np.ndarray], np.ndarray]
 
 
 class CheyettePDE:
+    """Two-dimensional (x, y) PDE solver for the Cheyette model.
+
+    The scheme is described in the module docstring. The x grid spans ``n_sd`` standard
+    deviations of x (from ȳ(T)). The y grid runs from 0 to
+    1.05 σ_max² (1 - e^(-2κT)) / (2κ), with σ_max the largest local vol on the x grid.
+
+    Parameters
+    ----------
+    model :
+        The Cheyette model.
+    n_x, n_y :
+        Grid sizes in x and y.
+    n_time :
+        Number of time steps.
+    n_sd :
+        Half-width of the x grid in standard deviations.
+    """
+
     def __init__(
         self, model: Cheyette, n_x: int = 161, n_y: int = 41, n_time: int = 200, n_sd: float = 6.0
     ) -> None:
@@ -91,6 +109,7 @@ class CheyettePDE:
         return float(np.interp(0.0, x, V[:, 0]))
 
     def zero_bond(self, T: float) -> float:
+        """Zero-coupon bond price P(0, T) by solving the PDE for a unit payoff."""
         return self.solve(lambda X, Y: np.ones_like(X), T)
 
     def swaption(self, swaption: Any, projection: Optional[YieldCurve] = None) -> float:

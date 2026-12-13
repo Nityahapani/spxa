@@ -70,13 +70,16 @@ class OvernightIndex:
 
     @property
     def cal(self) -> Calendar:
+        """The fixing calendar, looked up by name."""
         return get_calendar(self.calendar)
 
     @property
     def dc(self) -> DayCount:
+        """The index day count as a :class:`DayCount`."""
         return DayCount(self.day_count)
 
     def is_fixing_date(self, d: DateLike) -> bool:
+        """Whether ``d`` is a business day of the fixing calendar."""
         return self.cal.is_business_day(d)
 
     def next_fixing_date(self, d: DateLike) -> _dt.date:
@@ -133,10 +136,12 @@ class IborIndex:
 
     @property
     def cal(self) -> Calendar:
+        """The fixing calendar, looked up by name."""
         return get_calendar(self.calendar)
 
     @property
     def dc(self) -> DayCount:
+        """The index day count as a :class:`DayCount`."""
         return DayCount(self.day_count)
 
     def value_date(self, fixing_date: DateLike) -> _dt.date:
@@ -186,6 +191,7 @@ _ALIASES = {"€STR": "ESTR", "EURIBOR1Y": "EURIBOR12M"}
 
 
 def available_indices() -> list[str]:
+    """Names of the registered indices, sorted."""
     return sorted(_REGISTRY)
 
 
@@ -214,18 +220,33 @@ class FixingHistory:
 
     @classmethod
     def from_pairs(cls, index: str, pairs: Iterable[tuple[DateLike, float]]) -> "FixingHistory":
+        """Build a history from ``(date, rate)`` pairs.
+
+        Raises
+        ------
+        ValueError
+            If any rate is not finite.
+        """
         h = cls(index)
         for d, r in pairs:
             h.add(d, r)
         return h
 
     def add(self, d: DateLike, rate: float) -> None:
+        """Record the fixing ``rate`` (decimal) for date ``d``, replacing any previous value.
+
+        Raises
+        ------
+        ValueError
+            If the rate is not finite.
+        """
         r = float(rate)
         if not math.isfinite(r):
             raise ValueError("fixings must be finite")
         self.fixings[to_date(d)] = r
 
     def get(self, d: DateLike) -> Optional[float]:
+        """The fixing published for ``d``, or ``None``."""
         return self.fixings.get(to_date(d))
 
     def __getitem__(self, d: DateLike) -> float:
@@ -248,7 +269,9 @@ class FixingHistory:
 
     @property
     def last_date(self) -> Optional[_dt.date]:
+        """The latest fixing date, or ``None`` if the history is empty."""
         return max(self.fixings) if self.fixings else None
 
     def as_mapping(self) -> Mapping[_dt.date, float]:
+        """A copy of the fixings as a ``{date: rate}`` dict."""
         return dict(self.fixings)

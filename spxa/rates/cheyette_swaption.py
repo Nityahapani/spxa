@@ -52,6 +52,19 @@ class DisplacedSwapRate:
     skew: float
 
     def price(self, K: float, payer: bool = True) -> float:
+        """Swaption price under the displaced diffusion, annuity × undiscounted option value.
+
+        For a skew near 0 the Bachelier price with normal vol λ S_0 is used. Otherwise it is
+        the Black price on S + d with lognormal vol λ b and displacement
+        d = S_0 (1 - b) / b.
+
+        Parameters
+        ----------
+        K :
+            Strike.
+        payer :
+            Payer (call on the swap rate) or receiver (put).
+        """
         kind = "call" if payer else "put"
         if abs(self.skew) < 1e-8:
             return float(
@@ -68,6 +81,37 @@ class DisplacedSwapRate:
 def swap_rate_dynamics(
     model: Cheyette, swaption: Any, projection: Optional[YieldCurve] = None, n_time: int = 128
 ) -> DisplacedSwapRate:
+    """Approximate the swap rate under the Cheyette model by a displaced diffusion.
+
+    The swap rate S(t, x) is evaluated along x = 0 with y = ȳ(t). Its local volatility
+    λ(t) and skew b(t) come from central differences in x. They are averaged over
+    [0, expiry] (λ in mean square, and b weighted by λ² times the accumulated variance),
+    in the spirit of Piterbarg's averaging.
+
+    Parameters
+    ----------
+    model :
+        The Cheyette model.
+    swaption :
+        The swaption whose underlying swap is used.
+    projection :
+        Curve projecting the floating index; defaults to the model curve.
+    n_time :
+        Number of time steps for the averaging.
+
+    Returns
+    -------
+    DisplacedSwapRate
+
+    Raises
+    ------
+    ValueError
+        If the swaption has expired.
+
+    References
+    ----------
+    Andersen, L. & Piterbarg, V. (2010). Interest Rate Modeling, Vol. II, §13.1.
+    """
     crv = model.curve
     T = float(crv.time(swaption.expiry))
     if T <= 0:

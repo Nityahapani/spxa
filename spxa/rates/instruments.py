@@ -128,10 +128,12 @@ class Deposit:
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the deposit under ``day_count``."""
         return DayCount(self.day_count).year_fraction(self.start, self.end)
 
     @property
     def maturity(self) -> _dt.date:
+        """End date of the deposit."""
         return self.end
 
     def implied_rate(self, curve: YieldCurve) -> float:
@@ -141,6 +143,7 @@ class Deposit:
         ) / self.accrual
 
     def pv(self, curve: YieldCurve) -> float:
+        """PV to the lender, N ((1 + rτ) P(end) - P(start))."""
         p0 = float(curve.discount(self.start))
         p1 = float(curve.discount(self.end))
         return self.notional * ((1.0 + self.rate * self.accrual) * p1 - p0)
@@ -195,15 +198,18 @@ class FRA:
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the FRA period, under the index day count if there is one."""
         dc = self.index.dc if self.index is not None else DayCount(self.day_count)
         return dc.year_fraction(self.start, self.end)
 
     @property
     def maturity(self) -> _dt.date:
+        """End of the FRA period."""
         return self.end
 
     @property
     def fixing_date(self) -> Optional[_dt.date]:
+        """Fixing date of the underlying index, or ``None`` without an index."""
         return self.index.fixing_date(self.start) if self.index is not None else None
 
     def forward_rate(
@@ -236,6 +242,20 @@ class FRA:
         projection: Optional[YieldCurve] = None,
         fixings: Optional[FixingHistory] = None,
     ) -> float:
+        """PV of the FRA: the settlement amount at the forward rate, discounted from the start date.
+
+        Returns 0 once the start date is on or before the discount curve's reference date
+        (the FRA has settled).
+
+        Parameters
+        ----------
+        discount :
+            Discount curve.
+        projection :
+            Curve projecting the index; ``None`` uses ``discount``.
+        fixings :
+            Published fixings of the index.
+        """
         ref = discount.reference_date
         if ref is not None and self.start <= ref:
             return 0.0  # already settled

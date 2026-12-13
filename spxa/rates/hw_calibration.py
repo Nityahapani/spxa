@@ -71,16 +71,30 @@ def market_prices(
 
 @dataclass(frozen=True)
 class HullWhiteCalibration:
+    """Result of a Hull–White calibration.
+
+    Attributes
+    ----------
+    model : HullWhite
+        The calibrated model.
+    prices : np.ndarray
+        Model prices of the calibration instruments.
+    targets : np.ndarray
+        The market prices they were fitted to.
+    """
+
     model: HullWhite
     prices: np.ndarray
     targets: np.ndarray
 
     @property
     def errors(self) -> np.ndarray:
+        """Pricing errors, model price minus target."""
         return self.prices - self.targets
 
     @property
     def max_relative_error(self) -> float:
+        """Largest |error / target| over the instruments."""
         return float(np.max(np.abs(self.errors / self.targets)))
 
 

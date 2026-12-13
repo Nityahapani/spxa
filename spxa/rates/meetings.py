@@ -76,10 +76,12 @@ class MeetingCurveResult:
 
     @property
     def max_residual(self) -> float:
+        """Largest absolute quote residual."""
         return float(np.max(np.abs(self.residuals)))
 
     @property
     def curves(self) -> dict[str, YieldCurve]:
+        """All curves by name: the known curves plus the fitted one."""
         return {**self.known, self.name: self.curve}
 
 

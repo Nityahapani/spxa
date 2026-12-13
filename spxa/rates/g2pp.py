@@ -97,6 +97,15 @@ class G2PP:
         return np.array([mx, my])
 
     def phi(self, t: float) -> float:
+        """Deterministic shift φ(t) that makes the model fit the initial curve.
+
+        φ(t) = f(0, t) + σ²B_a(t)²/2 + η²B_b(t)²/2 + ρση B_a(t)B_b(t), with
+        B_k(t) = (1 - e^(-kt))/k.
+
+        References
+        ----------
+        Brigo, D. & Mercurio, F. Interest Rate Models - Theory and Practice. Springer, §4.2.
+        """
         a, b, s, e, r = self.a, self.b, self.sigma, self.eta, self.rho
         Ba, Bb = _B(a, t), _B(b, t)
         f = float(self.curve.instantaneous_forward(float(t)))
@@ -124,6 +133,29 @@ class G2PP:
         return self._log_ratio_sd(T, np.array([_B(self.a, S - T), _B(self.b, S - T)]))
 
     def zcb_option(self, T: float, S: float, K: Any, option: str = "call") -> Any:
+        """European option on a zero-coupon bond, in closed form (Black formula on P(T, S)).
+
+        Parameters
+        ----------
+        T :
+            Option expiry (years).
+        S :
+            Bond maturity, with S > T.
+        K :
+            Strike, as a price per unit face.
+        option :
+            ``"call"`` or ``"put"``.
+
+        Returns
+        -------
+        float or np.ndarray
+            A float for scalar ``K``, otherwise an array.
+
+        Raises
+        ------
+        ValueError
+            If not 0 < T < S, or for an unknown option type.
+        """
         if not 0 < T < S:
             raise ValueError("need 0 < T < S")
         pT, pS = float(self.curve.discount(T)), float(self.curve.discount(S))
@@ -163,6 +195,19 @@ class G2PP:
         return float(c.notional * crv.discount(p) * und)
 
     def cap(self, cap: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a cap or floor: the sum of :meth:`caplet` over its caplets.
+
+        Parameters
+        ----------
+        cap :
+            A :class:`~spxa.rates.CapFloor`.
+        projection :
+            Curve projecting the index; defaults to the model curve.
+
+        Returns
+        -------
+        float
+        """
         return float(sum(self.caplet(c, projection) for c in cap.caplets))
 
     # -- swaptions --------------------------------------------------------

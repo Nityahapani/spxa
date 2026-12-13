@@ -173,6 +173,7 @@ class LiborMarketModel:
         return C * self.correlation
 
     def caplet_variance(self, i: int) -> float:
+        """Total variance of forward ``i`` from 0 to its fixing date T_i."""
         return float(self.covariance(0.0, self.times[i])[i, i])
 
     def caplet(self, i: int, K: Any, notional: float = 1.0, option: str = "call") -> Any:

@@ -26,15 +26,68 @@ __all__ = ["ShortRateModel", "model_implied_vols"]
 
 @runtime_checkable
 class ShortRateModel(Protocol):
+    """Interface of an analytic short-rate model fitted exactly to ``curve``.
+
+    Satisfied by :class:`~spxa.rates.hull_white.HullWhite`,
+    :class:`~spxa.rates.g2pp.G2PP` and :class:`~spxa.rates.cir_pp.CIRPlusPlus`.
+    The protocol is ``runtime_checkable``, so ``isinstance`` checks that the
+    attributes exist but not their signatures.
+
+    Attributes
+    ----------
+    curve : YieldCurve
+        The initial discount curve, which the model reprices exactly.
+    """
+
     curve: YieldCurve
 
-    def zcb_option(self, T: float, S: float, K: Any, option: str = "call") -> Any: ...
+    def zcb_option(self, T: float, S: float, K: Any, option: str = "call") -> Any:
+        """European option expiring at ``T`` on the zero-coupon bond maturing at ``S``.
 
-    def caplet(self, caplet: Any, projection: Optional[YieldCurve] = None) -> float: ...
+        Parameters
+        ----------
+        T :
+            Option expiry (years).
+        S :
+            Bond maturity, with S > T.
+        K :
+            Strike(s), as a price per unit face.
+        option :
+            ``"call"`` or ``"put"``.
+        """
 
-    def cap(self, cap: Any, projection: Optional[YieldCurve] = None) -> float: ...
+    def caplet(self, caplet: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a :class:`~spxa.rates.Caplet` (caplet or floorlet).
 
-    def swaption(self, swaption: Any, projection: Optional[YieldCurve] = None) -> float: ...
+        Parameters
+        ----------
+        caplet :
+            The caplet.
+        projection :
+            Curve projecting the index; defaults to ``curve``.
+        """
+
+    def cap(self, cap: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a :class:`~spxa.rates.CapFloor`, the sum of its caplet prices.
+
+        Parameters
+        ----------
+        cap :
+            The cap or floor.
+        projection :
+            Curve projecting the index; defaults to ``curve``.
+        """
+
+    def swaption(self, swaption: Any, projection: Optional[YieldCurve] = None) -> float:
+        """Price of a physically settled European :class:`~spxa.rates.Swaption`.
+
+        Parameters
+        ----------
+        swaption :
+            The swaption.
+        projection :
+            Curve projecting the floating index; defaults to ``curve``.
+        """
 
 
 def model_implied_vols(

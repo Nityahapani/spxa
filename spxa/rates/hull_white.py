@@ -65,6 +65,19 @@ class HullWhite:
         self.sigma_times = times
 
     def with_sigma(self, sigma: Any, sigma_times: Optional[Sequence[float]] = None) -> "HullWhite":
+        """The same curve and mean reversion with a new volatility.
+
+        Parameters
+        ----------
+        sigma :
+            A number, or levels with ``len(sigma_times) == len(sigma) - 1``.
+        sigma_times :
+            Knots of a piecewise-constant σ(t); defaults to the current knots.
+
+        Returns
+        -------
+        HullWhite
+        """
         return HullWhite(
             self.curve, self.a, sigma, self.sigma_times if sigma_times is None else sigma_times
         )
@@ -128,6 +141,7 @@ class HullWhite:
         return ratio * np.exp(-b * np.asarray(x, float) - 0.5 * b * b * self.y(t))
 
     def short_rate(self, t: float, x: Any) -> Any:
+        """Short rate r = φ(t) + x for the state(s) ``x``."""
         return self.phi(t) + np.asarray(x, float)
 
     def bond_option_vol(self, T: float, S: float) -> float:

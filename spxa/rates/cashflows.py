@@ -61,6 +61,7 @@ class SimpleCashflow:
     def amount(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """The fixed amount ``value``; the curve and fixings are ignored."""
         return self.value
 
 
@@ -80,6 +81,11 @@ class FixedCoupon:
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the accrual period under ``day_count``.
+
+        ACT/ACT ICMA uses the reference period (``ref_start``/``ref_end``, defaulting to the
+        accrual period) and ``frequency``.
+        """
         dc = DayCount(self.day_count)
         if dc.name == "ACT/ACT ICMA":
             return dc.year_fraction(
@@ -94,6 +100,7 @@ class FixedCoupon:
     def amount(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Coupon amount, notional × rate × accrual."""
         return self.notional * self.rate * self.accrual
 
 
@@ -119,10 +126,12 @@ class IborCoupon:
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the accrual period, under the coupon's day count or else the index's."""
         return DayCount(self.day_count or self.index.day_count).year_fraction(self.start, self.end)
 
     @property
     def fixing(self) -> _dt.date:
+        """Fixing date: ``fixing_date`` if set, otherwise the index's fixing date for ``start``."""
         return (
             self.fixing_date if self.fixing_date is not None else self.index.fixing_date(self.start)
         )
@@ -151,11 +160,26 @@ class IborCoupon:
     def rate(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Coupon rate, gearing × index rate + spread.
+
+        Parameters
+        ----------
+        projection :
+            Curve projecting the index, used if the fixing is not yet published.
+        fixings :
+            Published fixings.
+
+        Raises
+        ------
+        KeyError
+            If the fixing is not published and there is no projection curve.
+        """
         return self.gearing * self.index_rate(projection, fixings) + self.spread
 
     def amount(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Coupon amount, notional × rate × accrual."""
         return self.notional * self.rate(projection, fixings) * self.accrual
 
 
@@ -178,11 +202,26 @@ class OvernightCoupon:
 
     @property
     def accrual(self) -> float:
+        """Year fraction of the accrual period, under the coupon's day count or else the index's."""
         return DayCount(self.day_count or self.index.day_count).year_fraction(self.start, self.end)
 
     def rate(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Coupon rate: the compounded or averaged overnight rate plus spread.
+
+        Published fixings are used where available and the rest of the period is projected.
+        A compounded coupon with a projection curve uses the projected-compounding formula
+        directly. Otherwise each overnight rate is accumulated day by day. Lookback, lockout,
+        observation shift and spread compounding follow the coupon's settings.
+
+        Parameters
+        ----------
+        projection :
+            Curve projecting the overnight index.
+        fixings :
+            Published fixings.
+        """
         if self.method == "compounded" and projection is not None:
             return projected_overnight_rate(
                 self.index,
@@ -213,6 +252,7 @@ class OvernightCoupon:
     def amount(
         self, projection: Optional[YieldCurve] = None, fixings: Optional[FixingHistory] = None
     ) -> float:
+        """Coupon amount, notional × rate × accrual."""
         return self.notional * self.rate(projection, fixings) * self.accrual
 
 
