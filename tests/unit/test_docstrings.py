@@ -24,6 +24,7 @@ GUARDED = (
     "diff",
     "geom",
     "ops",
+    "rates",
     "rough",
     "signature",
     "sim",
