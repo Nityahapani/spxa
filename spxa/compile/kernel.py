@@ -199,10 +199,15 @@ class ExponentKernel:
     # ── expressions ─────────────────────────────────────────────────────────
     @property
     def n_free(self) -> int:
+        """Number of free parameters, the length of ``theta``."""
         return len(self.free)
 
     @property
     def grad_exprs(self) -> List[Expr]:
+        r"""Symbolic gradient :math:`\partial\psi/\partial\theta_j`, one entry per free parameter.
+
+        Built by ``derivative`` on first access and cached.
+        """
         if self._grad_exprs is None:
             self._grad_exprs = [derivative(self.psi_expr, q) for q in self._new_params]  # type: ignore[misc]
         return self._grad_exprs
