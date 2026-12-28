@@ -4,6 +4,20 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- **Exact Spearman's rho for the Student-t copula**
+  (`StudentTCopula.spearman_rho(method="exact")`). The t copula has no closed form for $\rho_S$.
+  The new option evaluates $\rho_S = \frac{6}{\pi}E[\arcsin(\rho\sqrt{\sigma(U)\sigma(V)})]$,
+  where $U$ and $V$ are log-ratios of the three independent $\chi^2_\nu$ mixing variables, by a
+  trapezoidal rule that converges geometrically. It agrees with independent two-dimensional
+  quadrature, Gauss–Jacobi quadrature and Monte Carlo. Refining the grid changes the result by
+  less than $10^{-14}$, and it approaches the Gaussian limit at the expected $O(1/\nu)$ rate. It
+  takes about 1 ms per pair for $\nu \ge 2$ and needs $\nu \ge 0.05$. For $d > 2$ it returns the
+  pairwise matrix. The default, `method="gaussian"`, is unchanged: $\frac{6}{\pi}\arcsin(\rho/2)$,
+  which overstates $|\rho_S|$ for finite $\nu$ (0.4826 against the exact 0.4606 at $\nu = 2.5$,
+  $\rho = 0.5$).
+
 ### Documentation
 
 - **README:** a "Community and support" section linking the issue templates, `SECURITY.md`,
@@ -20,8 +34,8 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   docstrings, mostly the per-family overrides of `cdf`, `pdf`, `kendall_tau`, `tail_dependence`
   and the conditional CDFs. Each states the family's own formula and its limits: which methods are
   bivariate only, which samplers return two columns whatever `dim` is, and which values come from
-  quadrature or finite differences. `StudentTCopula.spearman_rho` is documented as the Gaussian
-  approximation it is. `copula` joins the docstring guard.
+  quadrature or finite differences. The default `StudentTCopula.spearman_rho` is documented as the
+  Gaussian approximation it is (see **Added** for the exact value). `copula` joins the docstring guard.
 - **`spxa.diff` is fully documented.** All 62 SDE overrides (`drift`, `diffusion`,
   `jump_intensity`, `jump_transform`, `project_state` and `initial_state`) now state their formula,
   default parameters, floors and output shape. Kou's `jump_transform` is documented as taking a
@@ -45,6 +59,13 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
 
 ### Fixed
 
+- **`FrankCopula` with $\theta < 0$ sampled a constant second column.** For negative $\theta$ the
+  log argument of the closed-form `inverse_conditional_cdf` is greater than 1, and it was clipped
+  to 1. The method therefore returned 0, and `sample()` gave $u_2 \equiv 0$, so the sample
+  Kendall's $\tau$ was undefined. The inverse is now formed in log space for both signs of
+  $\theta$. It matches a 300-digit reference to within $5\times10^{-14}$ relative error for
+  $|\theta| \le 5000$, without overflow. Samples for $\theta < 0$ now reproduce `kendall_tau()`.
+  Positive $\theta$ was already correct; its values change only at rounding level.
 - **pre-commit** pinned `ruff` 0.4.4 while CI installs the latest release, so the local hook and CI
   could format code differently. The hook now pins v0.17.7, the version CI currently uses.
 
