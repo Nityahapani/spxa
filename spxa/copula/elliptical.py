@@ -73,13 +73,14 @@ def _t_copula_spearman(rho: np.ndarray, nu: float) -> np.ndarray:
 
     which is smooth on :math:`\mathbb{R}^2`, as is the integrand, and decays exponentially. The
     trapezoidal rule therefore converges geometrically. The step is at most 0.5 and at most a
-    quarter of the standard deviation of :math:`U`. The grid reaches :math:`37/a` (and at least 12
-    standard deviations) in every direction, so the truncated mass is below 1e-15. The weights are
-    normalised by their sum, so the constant is not needed, and the log-density is formed relative to
-    its mode so that nothing cancels for large :math:`\nu`. For :math:`\nu \ge 0.05` and
-    :math:`|\rho| < 1`, halving the step and widening the grid changes the result by less than
-    1e-14, and for large :math:`\nu` the result approaches the Gaussian limit at the expected
-    :math:`O(1/\nu)` rate down to rounding level. The result agrees with
+    quarter of the standard deviation of :math:`U`. The grid reaches :math:`37/a`, and at least 12
+    standard deviations, in every direction, so the truncated mass is below 1e-15. The weights are
+    normalised by their sum, so the constant is not needed. The log-density is formed relative to
+    its mode so that nothing cancels for large :math:`\nu`.
+
+    For :math:`\nu \ge 0.05` and :math:`|\rho| < 1`, halving the step and widening the grid
+    changes the result by less than 1e-14. For large :math:`\nu` the result approaches the
+    Gaussian limit at the expected :math:`O(1/\nu)` rate, down to rounding level. It agrees with
     independent adaptive two-dimensional quadrature to within that method's own error, about 1e-9.
     The cost is about 1 ms per value for :math:`\nu \ge 2` and grows like :math:`1/\nu^2` below
     that (about 1 s at :math:`\nu = 0.05`).
