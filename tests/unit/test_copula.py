@@ -212,6 +212,71 @@ class TestEllipticalCopulas:
         u2_rec = float(cop.inverse_conditional_cdf(p, u1))
         assert np.isclose(u2_rec, u2, atol=1e-5)
 
+    def test_student_t_spearman_default_is_gaussian_formula(self):
+        cop = StudentTCopula(df=2.5, corr=0.5)
+        expected = 6.0 / np.pi * np.arcsin(0.25)
+        assert cop.spearman_rho() == expected
+        assert cop.spearman_rho("gaussian") == expected
+
+    @pytest.mark.parametrize(
+        "nu, rho, expected",
+        [
+            # Cross-checked against scipy.integrate.dblquad of 12 E[F(X1) F(X2)] - 3 (agreement
+            # within 3e-9) and against Gauss-Jacobi quadrature (agreement within 1e-12).
+            (2.5, 0.5, 0.4606132606),
+            (1.0, 0.8, 0.7277476685),
+            (4.0, 0.95, 0.9396220823),
+            (30.0, 0.5, 0.4809069884),
+            (0.5, -0.3, -0.2368434676),
+        ],
+    )
+    def test_student_t_spearman_exact_reference_values(self, nu, rho, expected):
+        assert np.isclose(
+            StudentTCopula(df=nu, corr=rho).spearman_rho("exact"), expected, atol=1e-9
+        )
+
+    def test_student_t_spearman_exact_matches_monte_carlo(self):
+        cop = StudentTCopula(df=2.5, corr=0.5)
+        samples = cop.sample(20000, rng=np.random.default_rng(2026))
+        rho_mc = stats.spearmanr(samples[:, 0], samples[:, 1])[0]
+        exact = cop.spearman_rho("exact")
+        # Sampling standard error is about 0.005; the Gaussian formula is 0.022 too high.
+        assert abs(rho_mc - exact) < 0.01
+        assert abs(rho_mc - cop.spearman_rho()) > 0.015
+
+    def test_student_t_spearman_exact_structure(self):
+        # Odd in rho, zero at independence, below the Gaussian value for finite df, and
+        # increasing in df towards the Gaussian limit at rate O(1/df).
+        gauss = 6.0 / np.pi * np.arcsin(0.3)
+        assert StudentTCopula(df=3.0, corr=0.0).spearman_rho("exact") == 0.0
+        assert np.isclose(
+            StudentTCopula(df=3.0, corr=-0.6).spearman_rho("exact"),
+            -StudentTCopula(df=3.0, corr=0.6).spearman_rho("exact"),
+            atol=1e-15,
+        )
+        values = [StudentTCopula(df=nu, corr=0.6).spearman_rho("exact") for nu in (1, 3, 10, 100)]
+        assert np.all(np.diff(values) > 0.0) and values[-1] < gauss
+        for nu in (1e4, 1e8, 1e300):
+            gap = gauss - StudentTCopula(df=nu, corr=0.6).spearman_rho("exact")
+            assert abs(gap) < 1.0 / nu + 1e-15
+        assert StudentTCopula(df=np.inf, corr=0.6).spearman_rho("exact") == gauss
+
+    def test_student_t_spearman_exact_matrix(self):
+        r_mat = np.array([[1.0, 0.5, -0.3], [0.5, 1.0, 0.2], [-0.3, 0.2, 1.0]])
+        mat = StudentTCopula(df=4.0, corr=r_mat, dim=3).spearman_rho("exact")
+        assert mat.shape == (3, 3)
+        assert np.array_equal(mat, mat.T)
+        assert np.array_equal(np.diag(mat), np.ones(3))
+        for i, j in ((0, 1), (0, 2), (1, 2)):
+            pair = StudentTCopula(df=4.0, corr=r_mat[i, j]).spearman_rho("exact")
+            assert np.isclose(mat[i, j], pair, atol=1e-15)
+
+    def test_student_t_spearman_invalid_arguments(self):
+        with pytest.raises(ValueError, match="method"):
+            StudentTCopula(df=4.0, corr=0.5).spearman_rho("kendall")
+        with pytest.raises(ValueError, match="df >= 0.05"):
+            StudentTCopula(df=0.01, corr=0.5).spearman_rho("exact")
+
 
 class TestArchimedeanCopulas:
     """Test Archimedean families: Clayton, Gumbel, Frank, Joe, AMH."""
@@ -277,6 +342,38 @@ class TestArchimedeanCopulas:
         # Sampling
         samples = frank.sample(300)
         assert samples.shape == (300, 2)
+
+    @pytest.mark.parametrize("theta", [-30.0, -5.0, -0.5, 0.5, 5.0])
+    def test_frank_inverse_conditional_round_trip(self, theta):
+        rng = np.random.default_rng(7)
+        p = rng.uniform(size=500)
+        u1 = rng.uniform(size=500)
+        frank = FrankCopula(theta=theta)
+        u2 = frank.inverse_conditional_cdf(p, u1)
+        assert np.all((u2 > 0.0) & (u2 < 1.0))
+        assert np.allclose(frank.conditional_cdf(u2, u1), p, rtol=0.0, atol=1e-12)
+
+    @pytest.mark.parametrize("theta", [0.5, 5.0, 30.0, 720.0, 1000.0])
+    def test_frank_inverse_reflection_identity(self, theta):
+        # (U1, U2) ~ C_θ implies (U1, 1 - U2) ~ C_{-θ}, so inv_{-θ}(p | u1) = 1 - inv_θ(1 - p | u1).
+        # The two sides go through different branches of the implementation.
+        rng = np.random.default_rng(8)
+        p = rng.uniform(0.01, 0.99, size=500)
+        u1 = rng.uniform(size=500)
+        lhs = FrankCopula(theta=-theta).inverse_conditional_cdf(p, u1)
+        rhs = 1.0 - FrankCopula(theta=theta).inverse_conditional_cdf(1.0 - p, u1)
+        assert np.all(np.isfinite(lhs))
+        assert np.allclose(lhs, rhs, rtol=0.0, atol=1e-12)
+
+    @pytest.mark.parametrize("theta", [-30.0, -5.0])
+    def test_frank_negative_theta_sampling(self, theta):
+        # Regression: for θ < 0 the inverse used to return 0, so the second column was constant.
+        frank = FrankCopula(theta=theta)
+        samples = frank.sample(4000, rng=np.random.default_rng(11))
+        assert stats.kstest(samples[:, 1], "uniform").pvalue > 0.05
+        tau_emp = stats.kendalltau(samples[:, 0], samples[:, 1])[0]
+        assert tau_emp < 0.0
+        assert np.isclose(tau_emp, frank.kendall_tau(), atol=0.02)
 
     def test_joe_copula_properties(self):
         theta = 2.0
