@@ -553,13 +553,23 @@ class FrankCopula(ArchimedeanCopula):
         u1_arr = np.clip(np.asarray(u1, dtype=float), 1e-15, 1.0 - 1e-15)
         th = self.theta
 
-        # Exact closed-form inverse conditional CDF
-        exp_mth = np.expm1(-th)
-        exp_u1 = np.exp(-th * u1_arr)
-        denom = exp_u1 + p_arr * (1.0 - exp_u1)
-        denom_safe = np.where(np.abs(denom) < 1e-15, np.sign(denom) * 1e-15, denom)
-        arg = np.clip(1.0 + (p_arr * exp_mth) / denom_safe, 1e-15, 1.0)
-        res = -1.0 / th * np.log(arg)
+        # u2 = -log(1 + x) / θ, with x = p (e^(-θ) - 1) / D and D = e^(-θu1)(1 - p) + p > 0 for
+        # either sign of θ. Everything is formed in log space, so nothing overflows for large |θ|.
+        log_a = -th * u1_arr + np.log1p(-p_arr)
+        log_p = np.log(p_arr)
+        log_d = np.logaddexp(log_a, log_p)
+        if th > 0.0:
+            # x lies in (e^(-θ) - 1, 0). log1p(x) is accurate unless x is close to -1; there
+            # 1 + x = (e^(-θu1)(1 - p) + p e^(-θ)) / D is formed without cancellation.
+            x = p_arr * np.expm1(-th) * np.exp(-log_d)
+            log1px = np.where(
+                x > -0.5, np.log1p(np.maximum(x, -0.5)), np.logaddexp(log_a, log_p - th) - log_d
+            )
+        else:
+            # x > 0, so log1p(x) = logaddexp(0, log x), with log(e^(-θ) - 1) formed stably.
+            log_em1 = np.log(np.expm1(-th)) if th > -30.0 else -th + np.log1p(-np.exp(th))
+            log1px = np.logaddexp(0.0, log_p + log_em1 - log_d)
+        res = -log1px / th
         return (
             float(np.clip(res, 0.0, 1.0))
             if np.isscalar(p) and np.isscalar(u1)
