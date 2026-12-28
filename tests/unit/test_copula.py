@@ -222,7 +222,8 @@ class TestEllipticalCopulas:
         "nu, rho, expected",
         [
             # Cross-checked against scipy.integrate.dblquad of 12 E[F(X1) F(X2)] - 3 (agreement
-            # within 3e-9) and against Gauss-Jacobi quadrature (agreement within 1e-12).
+            # within 3e-9 for df >= 1 and 7e-7 for df = 0.5, the error of dblquad itself) and
+            # against Gauss-Jacobi quadrature (within 1e-12 for df >= 1 and 2e-9 for df = 0.5).
             (2.5, 0.5, 0.4606132606),
             (1.0, 0.8, 0.7277476685),
             (4.0, 0.95, 0.9396220823),
