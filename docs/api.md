@@ -3466,6 +3466,9 @@ from spxa.copula import GaussianCopula, StudentTCopula
   $$C(\boldsymbol{u}) = t_{\nu, \boldsymbol{\Sigma}}(t_\nu^{-1}(u_1), \dots, t_\nu^{-1}(u_d))$$
   Exhibits symmetric positive tail dependence:
   $$\lambda_L = \lambda_U = 2 t_{\nu + 1}\left(-\sqrt{\frac{(\nu + 1)(1 - \rho)}{1 + \rho}}\right) > 0$$
+  Spearman's rho has no closed form. `spearman_rho()` returns the Gaussian-copula value
+  $\frac{6}{\pi}\arcsin(\rho/2)$, which is exact only as $\nu \to \infty$, and
+  `spearman_rho(method="exact")` evaluates the exact value by numerical integration ($\nu \ge 0.05$).
 
 ---
 

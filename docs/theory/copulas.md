@@ -73,6 +73,14 @@ Tail dependence is what separates the families in risk applications. The Gaussia
 
 Here $D_1(\theta) = \frac1\theta\int_0^\theta \frac{t}{e^t-1}dt$ is the Debye function. The `kendall_tau()`, `spearman_rho()` and `tail_dependence()` methods return these quantities. Where the right-hand column has a closed form, it is the one used.
 
+Spearman's $\rho_S$ of the Gaussian copula is $\frac6\pi\arcsin\frac\rho2$. The Student-$t$ copula has no closed form; its $\rho_S$ depends on $\nu$. For $0 < \rho < 1$ it is smaller than the Gaussian value; this was checked numerically for $0.05 \le \nu \le 10^4$. Write $X = Z\sqrt{\nu/G}$ with $G \sim \chi^2_\nu$, and let $G, \tilde G, \bar G$ be the mixing variables of $X$ and two independent copies. Conditionally on these, Sheppard's orthant formula applies to the concordance representation of $\rho_S$ (Nelsen 2006, §5.1.2), giving
+
+$$
+\rho_S = \frac6\pi\,E\Big[\arcsin\Big(\rho\sqrt{\sigma(U)\,\sigma(V)}\Big)\Big], \qquad U = \log\frac{\tilde G}{G},\quad V = \log\frac{\bar G}{G},
+$$
+
+where $\sigma$ is the logistic function. `StudentTCopula.spearman_rho(method="exact")` evaluates this smooth two-dimensional integral by the trapezoidal rule, which converges geometrically, to rounding level. The default `method="gaussian"` returns the Gaussian formula, for example 0.4826 against the exact 0.4606 at $\nu = 2.5$, $\rho = 0.5$.
+
 ---
 
 ## 3. Families
