@@ -14,6 +14,14 @@ Security vulnerabilities must be reported privately as described in the
 [Security Policy](https://github.com/Nityahapani/spxa/blob/main/SECURITY.md),
 never through public issues.
 
+You may use generative AI tools to contribute, provided you disclose it in the
+AI section of the
+[pull request template](https://github.com/Nityahapani/spxa/blob/main/.github/pull_request_template.md)
+and take responsibility for every line you submit. The
+[AI Policy](https://github.com/Nityahapani/spxa/blob/main/AI_POLICY.md) sets
+out the rules. AI coding agents must also follow
+[AGENTS.md](https://github.com/Nityahapani/spxa/blob/main/AGENTS.md).
+
 ---
 
 ## Contents

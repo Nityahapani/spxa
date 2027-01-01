@@ -26,7 +26,8 @@ All notable changes to spxa are documented here. Follows [Keep a Changelog](http
   - `AGENTS.md` gives AI coding agents the project's rules and the checks to run.
   - A pull request template (`.github/pull_request_template.md`), with an AI disclosure section,
     and a template for new processes (`.github/PULL_REQUEST_TEMPLATE/new_process.md`).
-  - The README links all of these in a new "AI use" section and in its docs list.
+  - The README links all of these in a new "AI use" section and in its docs list. CONTRIBUTING.md
+    links the AI policy, the AI section of the pull request template and AGENTS.md.
   - Two new docs pages under "About": `docs/statement_of_need.md` (the problem spxa addresses, its
     audience and related software) and `docs/design_decisions.md` (the main design choices, their
     costs, and known limitations).
