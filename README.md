@@ -100,6 +100,10 @@ guides.
 - [Process registry](https://github.com/Nityahapani/spxa/blob/main/PROCESS_REGISTRY.md)
 - [Theory guides](docs/theory/)
 - [Tutorials](docs/tutorials/)
+- [Statement of need](docs/statement_of_need.md): the problem spxa addresses, who it is for, and
+  related software
+- [Design decisions](docs/design_decisions.md): the main design choices, their costs, and known
+  limitations
 
 ## Citation
 
@@ -132,6 +136,19 @@ guides.
 
 - **Code of conduct:** everyone taking part in the project agrees to follow the
   [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## AI use
+
+spxa is developed with help from generative AI tools (Claude Code and GPT 6.3 Astra). They check
+mathematical formulations and help write tests, docstrings and refactors, and they review code.
+Every change reaches `main` through a pull request that the maintainer reviews and merges, and CI
+must pass, including the exactness tests and the mathematical audits.
+
+- [AI_POLICY.md](AI_POLICY.md): how AI is used, how its output is reviewed, and the disclosure
+  expected from contributors who use AI
+- [AGENTS.md](AGENTS.md): rules and required checks for AI coding agents working in this repository
+- [Pull request template](.github/pull_request_template.md), which includes the AI disclosure
+  section
 
 ## License
 
