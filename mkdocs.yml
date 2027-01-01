@@ -56,6 +56,9 @@ plugins:
 
 nav:
   - Home: index.md
+  - About:
+      - Statement of need: statement_of_need.md
+      - Design decisions: design_decisions.md
   - Theory:
       - Lévy–Khintchine: theory/levy_khintchine.md
       - Triplet arithmetic: theory/triplet_arithmetic.md
